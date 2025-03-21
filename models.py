@@ -24,7 +24,11 @@ class User(UserMixin, db.Model):
     def set_face_encoding(self, encoding):
         """Save face encoding as JSON string"""
         if encoding is not None:
-            self.face_encoding = json.dumps(encoding.tolist())
+            # Handle both numpy arrays (with tolist()) and regular Python lists
+            if hasattr(encoding, 'tolist'):
+                self.face_encoding = json.dumps(encoding.tolist())
+            else:
+                self.face_encoding = json.dumps(encoding)
         else:
             self.face_encoding = None
             

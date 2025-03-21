@@ -174,7 +174,8 @@ def teacher_dashboard():
                           courses=courses,
                           total_courses=total_courses,
                           total_students=total_students,
-                          recent_sessions=recent_sessions)
+                          recent_sessions=recent_sessions,
+                          now=datetime.now())
 
 @app.route('/teacher/courses', methods=['GET', 'POST'])
 @login_required
@@ -771,7 +772,8 @@ def student_dashboard():
                           courses_data=courses_data,
                           total_courses=total_courses,
                           face_registered=face_registered,
-                          average_attendance=round(average_attendance, 1))
+                          average_attendance=round(average_attendance, 1),
+                          now=datetime.now())
 
 @app.route('/student/enroll', methods=['GET', 'POST'])
 @login_required
