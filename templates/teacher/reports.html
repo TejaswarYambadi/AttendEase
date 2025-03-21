@@ -1,0 +1,397 @@
+{% extends "layout.html" %}
+
+{% block title %}Attendance Reports{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('teacher_dashboard') }}">Dashboard</a></li>
+            <li class="breadcrumb-item"><a href="{{ url_for('course_management') }}">Courses</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Reports</li>
+        </ol>
+    </nav>
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="mb-0"><i class="fas fa-chart-bar me-2"></i>Attendance Reports</h2>
+            <p class="text-muted mb-0">{{ course.name }} ({{ course.code }})</p>
+        </div>
+        <div class="btn-group">
+            <a href="{{ url_for('course_attendance', course_id=course.id) }}" class="btn btn-outline-primary">
+                <i class="fas fa-calendar-check me-1"></i> Attendance
+            </a>
+            <a href="{{ url_for('course_students', course_id=course.id) }}" class="btn btn-outline-info">
+                <i class="fas fa-users me-1"></i> Students
+            </a>
+            <a href="{{ url_for('export_attendance_report', course_id=course.id) }}" class="btn btn-success">
+                <i class="fas fa-file-csv me-1"></i> Export CSV
+            </a>
+        </div>
+    </div>
+    
+    <div class="row">
+        <!-- Attendance Statistics -->
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-dark">
+                    <h5 class="mb-0"><i class="fas fa-chart-pie me-2"></i>Attendance Overview</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="attendanceDonutChart" height="250"></canvas>
+                    
+                    <div class="mt-4">
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>Total Sessions:</span>
+                            <span class="fw-bold">{{ sessions|length }}</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>Total Students:</span>
+                            <span class="fw-bold">{{ students_data|length }}</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>Average Attendance:</span>
+                            <span class="fw-bold">
+                                {% set total_percentage = 0 %}
+                                {% for student in students_data %}
+                                    {% set total_percentage = total_percentage + student.attendance_percentage %}
+                                {% endfor %}
+                                
+                                {% if students_data|length > 0 %}
+                                    {{ (total_percentage / students_data|length)|round(1) }}%
+                                {% else %}
+                                    0%
+                                {% endif %}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-dark">
+                    <h5 class="mb-0"><i class="fas fa-calendar-alt me-2"></i>Session Timeline</h5>
+                </div>
+                <div class="card-body">
+                    {% if sessions %}
+                        <div class="timeline">
+                            {% for session in sessions[:5] %}
+                                <div class="timeline-item">
+                                    <div class="timeline-date">{{ session.date.strftime('%d %b') }}</div>
+                                    <div class="timeline-content">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <h6 class="mb-0">Session #{{ loop.index }}</h6>
+                                            {% set present_count = namespace(value=0) %}
+                                            {% for record in session.records %}
+                                                {% if record.status == 'present' %}
+                                                    {% set present_count.value = present_count.value + 1 %}
+                                                {% endif %}
+                                            {% endfor %}
+                                            
+                                            {% set attendance_rate = 0 %}
+                                            {% if session.records|length > 0 %}
+                                                {% set attendance_rate = (present_count.value / session.records|length * 100)|round(1) %}
+                                            {% endif %}
+                                            
+                                            <span class="badge {% if attendance_rate > 75 %}bg-success{% elif attendance_rate > 50 %}bg-warning{% else %}bg-danger{% endif %}">
+                                                {{ attendance_rate }}%
+                                            </span>
+                                        </div>
+                                        <div class="progress" style="height: 6px;">
+                                            <div class="progress-bar bg-primary" role="progressbar" 
+                                                 style="width: {{ attendance_rate }}%"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                            
+                            {% if sessions|length > 5 %}
+                                <div class="timeline-item">
+                                    <div class="timeline-date">...</div>
+                                    <div class="timeline-content text-center">
+                                        <small class="text-muted">{{ sessions|length - 5 }} more sessions</small>
+                                    </div>
+                                </div>
+                            {% endif %}
+                        </div>
+                    {% else %}
+                        <div class="text-center p-3">
+                            <p class="text-muted mb-0">No attendance sessions recorded yet.</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        
+        <!-- Student Attendance Report -->
+        <div class="col-md-8">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-dark">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0"><i class="fas fa-list me-2"></i>Detailed Student Report</h5>
+                        <div class="input-group input-group-sm" style="max-width: 200px;">
+                            <span class="input-group-text"><i class="fas fa-search"></i></span>
+                            <input type="text" id="reportSearch" class="form-control" placeholder="Search...">
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    {% if students_data %}
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle" id="reportTable">
+                                <thead>
+                                    <tr>
+                                        <th>Student</th>
+                                        <th>Present</th>
+                                        <th>Absent</th>
+                                        <th>Late</th>
+                                        <th>Attendance %</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for student in students_data %}
+                                        <tr>
+                                            <td>
+                                                <div class="d-flex align-items-center">
+                                                    <div class="student-avatar bg-secondary rounded-circle d-flex align-items-center justify-content-center me-2" style="width: 40px; height: 40px;">
+                                                        <i class="fas fa-user text-light"></i>
+                                                    </div>
+                                                    <div>
+                                                        <h6 class="mb-0">{{ student.student.username }}</h6>
+                                                        <small class="text-muted">{{ student.student.email }}</small>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <span class="badge bg-success rounded-pill">{{ student.present_count }}</span>
+                                            </td>
+                                            <td>
+                                                <span class="badge bg-danger rounded-pill">{{ student.absent_count }}</span>
+                                            </td>
+                                            <td>
+                                                <span class="badge bg-warning rounded-pill">{{ student.late_count }}</span>
+                                            </td>
+                                            <td>
+                                                <div class="d-flex align-items-center">
+                                                    <div class="progress flex-grow-1 me-2" style="height: 8px;">
+                                                        {% if student.attendance_percentage > 75 %}
+                                                            <div class="progress-bar bg-success" role="progressbar" style="width: {{ student.attendance_percentage }}%"></div>
+                                                        {% elif student.attendance_percentage > 50 %}
+                                                            <div class="progress-bar bg-warning" role="progressbar" style="width: {{ student.attendance_percentage }}%"></div>
+                                                        {% else %}
+                                                            <div class="progress-bar bg-danger" role="progressbar" style="width: {{ student.attendance_percentage }}%"></div>
+                                                        {% endif %}
+                                                    </div>
+                                                    <span class="badge {% if student.attendance_percentage > 75 %}bg-success{% elif student.attendance_percentage > 50 %}bg-warning{% else %}bg-danger{% endif %}">
+                                                        {{ student.attendance_percentage }}%
+                                                    </span>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <div class="text-center p-5">
+                            <div class="mb-3">
+                                <i class="fas fa-user-graduate text-muted fa-4x"></i>
+                            </div>
+                            <h4>No students enrolled</h4>
+                            <p class="text-muted">Students need to enroll in this course to appear here.</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+            
+            <!-- Attendance Trend Chart -->
+            <div class="card border-0 shadow-sm mt-4">
+                <div class="card-header bg-dark">
+                    <h5 class="mb-0"><i class="fas fa-chart-line me-2"></i>Attendance Trend</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="attendanceTrendChart" height="250"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block head %}
+<style>
+.timeline {
+    position: relative;
+    padding-left: 50px;
+}
+.timeline::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 20px;
+    width: 2px;
+    height: 100%;
+    background-color: var(--bs-primary);
+}
+.timeline-item {
+    position: relative;
+    margin-bottom: 20px;
+}
+.timeline-date {
+    position: absolute;
+    left: -50px;
+    top: 0;
+    width: 40px;
+    height: 40px;
+    background-color: var(--bs-primary);
+    color: white;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    font-size: 0.8rem;
+    z-index: 1;
+}
+.timeline-content {
+    padding: 12px;
+    background-color: var(--bs-dark);
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // Search functionality for report table
+        const reportSearch = document.getElementById('reportSearch');
+        const reportTable = document.getElementById('reportTable');
+        
+        if (reportSearch && reportTable) {
+            reportSearch.addEventListener('input', function() {
+                const searchValue = this.value.toLowerCase();
+                const rows = reportTable.querySelectorAll('tbody tr');
+                
+                rows.forEach(function(row) {
+                    const studentName = row.querySelector('h6').textContent.toLowerCase();
+                    const studentEmail = row.querySelector('small').textContent.toLowerCase();
+                    
+                    if (studentName.includes(searchValue) || studentEmail.includes(searchValue)) {
+                        row.style.display = '';
+                    } else {
+                        row.style.display = 'none';
+                    }
+                });
+            });
+        }
+        
+        // Attendance Donut Chart
+        const donutCtx = document.getElementById('attendanceDonutChart');
+        if (donutCtx) {
+            // Categorize attendance into high, medium, low
+            const students = {{ students_data|length }};
+            let highCount = 0;
+            let mediumCount = 0;
+            let lowCount = 0;
+            
+            {% for student in students_data %}
+                {% if student.attendance_percentage > 75 %}
+                    highCount++;
+                {% elif student.attendance_percentage > 50 %}
+                    mediumCount++;
+                {% else %}
+                    lowCount++;
+                {% endif %}
+            {% endfor %}
+            
+            const attendanceDonutChart = new Chart(donutCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['High (>75%)', 'Medium (50-75%)', 'Low (<50%)'],
+                    datasets: [{
+                        data: [highCount, mediumCount, lowCount],
+                        backgroundColor: ['#198754', '#ffc107', '#dc3545'],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    },
+                    cutout: '70%'
+                }
+            });
+        }
+        
+        // Attendance Trend Chart
+        const trendCtx = document.getElementById('attendanceTrendChart');
+        if (trendCtx) {
+            // Get session dates and attendance rates
+            const sessionDates = [];
+            const attendanceRates = [];
+            
+            {% for session in sessions %}
+                {% set present_count = namespace(value=0) %}
+                {% for record in session.records %}
+                    {% if record.status == 'present' %}
+                        {% set present_count.value = present_count.value + 1 %}
+                    {% endif %}
+                {% endfor %}
+                
+                {% set attendance_rate = 0 %}
+                {% if session.records|length > 0 %}
+                    {% set attendance_rate = (present_count.value / session.records|length * 100)|round(1) %}
+                {% endif %}
+                
+                sessionDates.push('{{ session.date.strftime("%d %b") }}');
+                attendanceRates.push({{ attendance_rate }});
+            {% endfor %}
+            
+            const attendanceTrendChart = new Chart(trendCtx, {
+                type: 'line',
+                data: {
+                    labels: sessionDates,
+                    datasets: [{
+                        label: 'Attendance Rate (%)',
+                        data: attendanceRates,
+                        borderColor: '#0d6efd',
+                        backgroundColor: 'rgba(13, 110, 253, 0.1)',
+                        borderWidth: 2,
+                        pointBackgroundColor: '#0d6efd',
+                        pointRadius: 4,
+                        pointHoverRadius: 6,
+                        fill: true,
+                        tension: 0.3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 100,
+                            ticks: {
+                                callback: function(value) {
+                                    return value + '%';
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    }
+                }
+            });
+        }
+    });
+</script>
+{% endblock %}

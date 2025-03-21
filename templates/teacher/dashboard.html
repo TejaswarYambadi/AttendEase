@@ -1,0 +1,247 @@
+{% extends "layout.html" %}
+
+{% block title %}Teacher Dashboard{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="mb-0"><i class="fas fa-tachometer-alt me-2"></i>Teacher Dashboard</h2>
+        <a href="{{ url_for('course_management') }}" class="btn btn-primary">
+            <i class="fas fa-plus me-1"></i> Add New Course
+        </a>
+    </div>
+    
+    <!-- Stats Cards -->
+    <div class="row mb-4">
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <div class="d-flex align-items-center">
+                        <div class="me-3 p-3 rounded-circle bg-primary text-white">
+                            <i class="fas fa-book fa-2x"></i>
+                        </div>
+                        <div>
+                            <h6 class="text-muted mb-1">Total Courses</h6>
+                            <h3 class="mb-0">{{ total_courses }}</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <div class="d-flex align-items-center">
+                        <div class="me-3 p-3 rounded-circle bg-success text-white">
+                            <i class="fas fa-users fa-2x"></i>
+                        </div>
+                        <div>
+                            <h6 class="text-muted mb-1">Total Students</h6>
+                            <h3 class="mb-0">{{ total_students }}</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <div class="d-flex align-items-center">
+                        <div class="me-3 p-3 rounded-circle bg-info text-white">
+                            <i class="fas fa-calendar-check fa-2x"></i>
+                        </div>
+                        <div>
+                            <h6 class="text-muted mb-1">Today's Date</h6>
+                            <h3 class="mb-0">{{ now.strftime('%d %b %Y') }}</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="row">
+        <!-- Your Courses -->
+        <div class="col-md-7">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-dark">
+                    <h5 class="mb-0"><i class="fas fa-book me-2"></i>Your Courses</h5>
+                </div>
+                <div class="card-body p-0">
+                    {% if courses %}
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Course Name</th>
+                                        <th>Code</th>
+                                        <th>Students</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for course in courses %}
+                                        <tr>
+                                            <td>{{ course.name }}</td>
+                                            <td><span class="badge bg-secondary">{{ course.code }}</span></td>
+                                            <td>
+                                                {% set enrollment_count = course.enrollments|length %}
+                                                <span class="badge bg-info">{{ enrollment_count }}</span>
+                                            </td>
+                                            <td>
+                                                <div class="btn-group btn-group-sm">
+                                                    <a href="{{ url_for('course_students', course_id=course.id) }}" class="btn btn-outline-info" title="View Students">
+                                                        <i class="fas fa-users"></i>
+                                                    </a>
+                                                    <a href="{{ url_for('course_attendance', course_id=course.id) }}" class="btn btn-outline-success" title="Attendance">
+                                                        <i class="fas fa-clipboard-check"></i>
+                                                    </a>
+                                                    <a href="{{ url_for('course_reports', course_id=course.id) }}" class="btn btn-outline-warning" title="Reports">
+                                                        <i class="fas fa-chart-bar"></i>
+                                                    </a>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <div class="text-center p-4">
+                            <div class="mb-3">
+                                <i class="fas fa-book-open text-muted fa-3x"></i>
+                            </div>
+                            <h5>No courses yet</h5>
+                            <p class="text-muted">Start by creating your first course</p>
+                            <a href="{{ url_for('course_management') }}" class="btn btn-primary">
+                                <i class="fas fa-plus me-1"></i> Add Course
+                            </a>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        
+        <!-- Recent Attendance -->
+        <div class="col-md-5">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-dark">
+                    <h5 class="mb-0"><i class="fas fa-history me-2"></i>Recent Attendance Sessions</h5>
+                </div>
+                <div class="card-body p-0">
+                    {% if recent_sessions %}
+                        <ul class="list-group list-group-flush">
+                            {% for session in recent_sessions %}
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <h6 class="mb-1">{{ session.course_name }}</h6>
+                                        <small class="text-muted">{{ session.date.strftime('%d %b, %Y') }}</small>
+                                    </div>
+                                    <div>
+                                        {% if session.attendance_rate > 75 %}
+                                            <span class="badge bg-success rounded-pill">{{ session.attendance_rate }}%</span>
+                                        {% elif session.attendance_rate > 50 %}
+                                            <span class="badge bg-warning rounded-pill">{{ session.attendance_rate }}%</span>
+                                        {% else %}
+                                            <span class="badge bg-danger rounded-pill">{{ session.attendance_rate }}%</span>
+                                        {% endif %}
+                                    </div>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% else %}
+                        <div class="text-center p-4">
+                            <div class="mb-3">
+                                <i class="fas fa-calendar-times text-muted fa-3x"></i>
+                            </div>
+                            <h5>No recent sessions</h5>
+                            <p class="text-muted">Start taking attendance in your courses</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+            
+            <!-- Attendance Overview Chart -->
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-dark">
+                    <h5 class="mb-0"><i class="fas fa-chart-pie me-2"></i>Attendance Overview</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="attendanceChart" width="400" height="250"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // Sample data for chart
+        const ctx = document.getElementById('attendanceChart').getContext('2d');
+        
+        {% if courses %}
+            const chartData = {
+                labels: [
+                    {% for course in courses[:5] %}
+                        '{{ course.name }}',
+                    {% endfor %}
+                ],
+                datasets: [{
+                    label: 'Attendance Rate',
+                    data: [
+                        {% for course in courses[:5] %}
+                            // Generate random attendance data between 60-95% for demo
+                            {{ range(60, 95)|random }},
+                        {% endfor %}
+                    ],
+                    backgroundColor: [
+                        'rgba(75, 192, 192, 0.6)',
+                        'rgba(54, 162, 235, 0.6)',
+                        'rgba(153, 102, 255, 0.6)',
+                        'rgba(255, 159, 64, 0.6)',
+                        'rgba(255, 99, 132, 0.6)'
+                    ],
+                    borderColor: [
+                        'rgba(75, 192, 192, 1)',
+                        'rgba(54, 162, 235, 1)',
+                        'rgba(153, 102, 255, 1)',
+                        'rgba(255, 159, 64, 1)',
+                        'rgba(255, 99, 132, 1)'
+                    ],
+                    borderWidth: 1
+                }]
+            };
+            
+            const myChart = new Chart(ctx, {
+                type: 'bar',
+                data: chartData,
+                options: {
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 100,
+                            ticks: {
+                                callback: function(value) {
+                                    return value + '%';
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    }
+                }
+            });
+        {% else %}
+            ctx.font = '16px Arial';
+            ctx.fillStyle = '#6c757d';
+            ctx.textAlign = 'center';
+            ctx.fillText('No data available', ctx.canvas.width/2, ctx.canvas.height/2);
+        {% endif %}
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,450 @@
+{% extends "layout.html" %}
+
+{% block title %}
+    {% if take_attendance %}
+        Take Attendance
+    {% else %}
+        Attendance Sessions
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('teacher_dashboard') }}">Dashboard</a></li>
+            <li class="breadcrumb-item"><a href="{{ url_for('course_management') }}">Courses</a></li>
+            {% if take_attendance %}
+                <li class="breadcrumb-item"><a href="{{ url_for('course_attendance', course_id=course.id) }}">Attendance</a></li>
+                <li class="breadcrumb-item active" aria-current="page">Take Attendance</li>
+            {% else %}
+                <li class="breadcrumb-item active" aria-current="page">Attendance</li>
+            {% endif %}
+        </ol>
+    </nav>
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="mb-0">
+                {% if take_attendance %}
+                    <i class="fas fa-camera me-2"></i>Take Attendance
+                {% else %}
+                    <i class="fas fa-calendar-check me-2"></i>Attendance Sessions
+                {% endif %}
+            </h2>
+            <p class="text-muted mb-0">{{ course.name }} ({{ course.code }})</p>
+        </div>
+        {% if not take_attendance %}
+            <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newSessionModal">
+                <i class="fas fa-plus me-1"></i> New Session
+            </button>
+        {% endif %}
+    </div>
+    
+    {% if take_attendance %}
+        <!-- Take Attendance Interface -->
+        <div class="row">
+            <div class="col-lg-5">
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-header bg-dark">
+                        <h5 class="mb-0"><i class="fas fa-camera me-2"></i>Face Recognition</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="text-center mb-3">
+                            <div id="camera-container" class="position-relative mx-auto mb-3" style="max-width: 400px;">
+                                <video id="webcam" class="img-fluid rounded" autoplay playsinline></video>
+                                <canvas id="canvas" class="d-none position-absolute top-0 start-0"></canvas>
+                                <div id="loading-indicator" class="position-absolute top-50 start-50 translate-middle d-none">
+                                    <div class="spinner-border text-primary" role="status">
+                                        <span class="visually-hidden">Loading...</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="d-flex justify-content-center">
+                                <button id="start-btn" class="btn btn-primary me-2">
+                                    <i class="fas fa-play me-1"></i> Start Camera
+                                </button>
+                                <button id="capture-btn" class="btn btn-success me-2" disabled>
+                                    <i class="fas fa-camera me-1"></i> Capture
+                                </button>
+                                <button id="stop-btn" class="btn btn-secondary" disabled>
+                                    <i class="fas fa-stop me-1"></i> Stop
+                                </button>
+                            </div>
+                        </div>
+                        <div id="recognition-result" class="mt-3 d-none">
+                            <div class="alert alert-success">
+                                <h5 class="mb-1"><i class="fas fa-check-circle me-2"></i>Student Recognized</h5>
+                                <p class="mb-0" id="recognized-student">Name: <strong id="student-name"></strong></p>
+                            </div>
+                        </div>
+                        <div class="card mt-3">
+                            <div class="card-body">
+                                <h6 class="mb-3">Session Information</h6>
+                                <p class="mb-1"><i class="fas fa-calendar me-2"></i>Date: <strong>{{ session.date.strftime('%d %b, %Y') }}</strong></p>
+                                <p class="mb-0"><i class="fas fa-clock me-2"></i>Started at: <strong>{{ session.start_time.strftime('%H:%M') }}</strong></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-7">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-dark">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <h5 class="mb-0"><i class="fas fa-users me-2"></i>Students List</h5>
+                            <a href="{{ url_for('course_attendance', course_id=course.id) }}" class="btn btn-sm btn-outline-light">
+                                <i class="fas fa-times me-1"></i> End Session
+                            </a>
+                        </div>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle">
+                                <thead>
+                                    <tr>
+                                        <th>Student</th>
+                                        <th>Face Status</th>
+                                        <th>Attendance</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for item in students_data %}
+                                        <tr data-student-id="{{ item.student.id }}" id="student-row-{{ item.student.id }}">
+                                            <td>
+                                                <div class="d-flex align-items-center">
+                                                    <div class="student-avatar bg-secondary rounded-circle d-flex align-items-center justify-content-center me-2" style="width: 40px; height: 40px;">
+                                                        <i class="fas fa-user text-light"></i>
+                                                    </div>
+                                                    <div>
+                                                        <h6 class="mb-0">{{ item.student.username }}</h6>
+                                                        <small class="text-muted">{{ item.student.email }}</small>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                {% if item.has_face %}
+                                                    <span class="badge bg-success"><i class="fas fa-check me-1"></i>Registered</span>
+                                                {% else %}
+                                                    <span class="badge bg-warning"><i class="fas fa-exclamation-triangle me-1"></i>Not Registered</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                <span class="attendance-status badge {% if item.record.status == 'present' %}bg-success{% elif item.record.status == 'late' %}bg-warning{% else %}bg-danger{% endif %}">
+                                                    {{ item.record.status|capitalize }}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <div class="btn-group btn-group-sm" role="group">
+                                                    <button type="button" class="btn btn-success mark-btn" data-status="present" data-student-id="{{ item.student.id }}">
+                                                        <i class="fas fa-check"></i>
+                                                    </button>
+                                                    <button type="button" class="btn btn-warning mark-btn" data-status="late" data-student-id="{{ item.student.id }}">
+                                                        <i class="fas fa-clock"></i>
+                                                    </button>
+                                                    <button type="button" class="btn btn-danger mark-btn" data-status="absent" data-student-id="{{ item.student.id }}">
+                                                        <i class="fas fa-times"></i>
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% else %}
+        <!-- Attendance Sessions List -->
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-dark">
+                <h5 class="mb-0"><i class="fas fa-list me-2"></i>Attendance Sessions</h5>
+            </div>
+            <div class="card-body p-0">
+                {% if sessions_data %}
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Attendance</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in sessions_data %}
+                                    <tr>
+                                        <td>
+                                            <div>
+                                                <h6 class="mb-0">{{ item.session.date.strftime('%d %b, %Y') }}</h6>
+                                                <small class="text-muted">Started: {{ item.session.start_time.strftime('%H:%M') }}</small>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="progress" style="height: 8px;">
+                                                <div class="progress-bar bg-success" role="progressbar" style="width: {{ item.attendance_rate }}%"></div>
+                                            </div>
+                                            <small class="text-muted">{{ item.present_count }}/{{ item.total_students }} students ({{ item.attendance_rate }}%)</small>
+                                        </td>
+                                        <td>
+                                            {% if item.session.end_time %}
+                                                <span class="badge bg-secondary">Completed</span>
+                                            {% else %}
+                                                <span class="badge bg-success">Active</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <div class="btn-group btn-group-sm">
+                                                <a href="{{ url_for('take_attendance', session_id=item.session.id) }}" class="btn btn-outline-primary">
+                                                    <i class="fas fa-camera me-1"></i> Continue
+                                                </a>
+                                                <button type="button" class="btn btn-outline-danger">
+                                                    <i class="fas fa-trash-alt"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="text-center p-5">
+                        <div class="mb-3">
+                            <i class="fas fa-calendar-times text-muted fa-4x"></i>
+                        </div>
+                        <h4>No attendance sessions yet</h4>
+                        <p class="text-muted">Start by creating a new attendance session using the button above.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+<!-- New Session Modal -->
+<div class="modal fade" id="newSessionModal" tabindex="-1" aria-labelledby="newSessionModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="newSessionModalLabel"><i class="fas fa-plus-circle me-2"></i>New Attendance Session</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST" action="{{ url_for('new_attendance_session', course_id=course.id) }}">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="date" class="form-label">Session Date</label>
+                        <input type="date" class="form-control" id="date" name="date" required value="{{ today }}">
+                    </div>
+                    <p class="text-muted small">
+                        <i class="fas fa-info-circle me-1"></i>
+                        Creating a new session will initialize attendance records for all enrolled students.
+                    </p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Create Session</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if take_attendance %}
+<script src="{{ url_for('static', filename='js/face-recognition.js') }}"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const video = document.getElementById('webcam');
+        const canvas = document.getElementById('canvas');
+        const startBtn = document.getElementById('start-btn');
+        const captureBtn = document.getElementById('capture-btn');
+        const stopBtn = document.getElementById('stop-btn');
+        const loadingIndicator = document.getElementById('loading-indicator');
+        const recognitionResult = document.getElementById('recognition-result');
+        const studentName = document.getElementById('student-name');
+        let streaming = false;
+        let captureInterval = null;
+        
+        // Start webcam
+        startBtn.addEventListener('click', async function() {
+            try {
+                const constraints = {
+                    video: {
+                        width: { ideal: 640 },
+                        height: { ideal: 480 },
+                        facingMode: 'user'
+                    }
+                };
+                
+                const stream = await navigator.mediaDevices.getUserMedia(constraints);
+                video.srcObject = stream;
+                streaming = true;
+                
+                // Enable capture button, disable start button
+                captureBtn.disabled = false;
+                stopBtn.disabled = false;
+                startBtn.disabled = true;
+                
+                // Set canvas size to match video
+                video.addEventListener('loadedmetadata', function() {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                });
+            } catch (err) {
+                console.error('Error accessing webcam:', err);
+                alert('Could not access webcam. Please ensure you have webcam permissions enabled.');
+            }
+        });
+        
+        // Capture image
+        captureBtn.addEventListener('click', function() {
+            if (!streaming) return;
+            
+            // Start automatic capture every 1 second
+            if (!captureInterval) {
+                captureInterval = setInterval(captureAndRecognize, 1000);
+                captureBtn.innerHTML = '<i class="fas fa-pause me-1"></i> Pause';
+            } else {
+                clearInterval(captureInterval);
+                captureInterval = null;
+                captureBtn.innerHTML = '<i class="fas fa-play me-1"></i> Resume';
+            }
+        });
+        
+        // Stop webcam
+        stopBtn.addEventListener('click', function() {
+            if (streaming) {
+                const stream = video.srcObject;
+                const tracks = stream.getTracks();
+                
+                tracks.forEach(function(track) {
+                    track.stop();
+                });
+                
+                video.srcObject = null;
+                streaming = false;
+                
+                // Clear capture interval if active
+                if (captureInterval) {
+                    clearInterval(captureInterval);
+                    captureInterval = null;
+                }
+                
+                // Reset buttons
+                startBtn.disabled = false;
+                captureBtn.disabled = true;
+                stopBtn.disabled = true;
+                captureBtn.innerHTML = '<i class="fas fa-camera me-1"></i> Capture';
+            }
+        });
+        
+        // Capture image from webcam and send for recognition
+        function captureAndRecognize() {
+            if (!streaming) return;
+            
+            const context = canvas.getContext('2d');
+            
+            // Draw video frame to canvas
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            
+            // Get base64 image data
+            const imageData = canvas.toDataURL('image/jpeg');
+            
+            // Show loading indicator
+            loadingIndicator.classList.remove('d-none');
+            
+            // Send to server for face recognition
+            fetch("{{ url_for('face_recognition_attendance', session_id=session.id) }}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ image: imageData }),
+            })
+            .then(response => response.json())
+            .then(data => {
+                // Hide loading indicator
+                loadingIndicator.classList.add('d-none');
+                
+                if (data.success) {
+                    // Student recognized
+                    recognitionResult.classList.remove('d-none');
+                    studentName.textContent = data.student.name;
+                    
+                    // Update attendance status in table
+                    const studentRow = document.getElementById(`student-row-${data.student.id}`);
+                    if (studentRow) {
+                        const statusBadge = studentRow.querySelector('.attendance-status');
+                        statusBadge.textContent = 'Present';
+                        statusBadge.classList.remove('bg-danger', 'bg-warning');
+                        statusBadge.classList.add('bg-success');
+                    }
+                    
+                    // Pause capture for 3 seconds to show success message
+                    if (captureInterval) {
+                        clearInterval(captureInterval);
+                        setTimeout(() => {
+                            captureInterval = setInterval(captureAndRecognize, 1000);
+                            recognitionResult.classList.add('d-none');
+                        }, 3000);
+                    }
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                loadingIndicator.classList.add('d-none');
+            });
+        }
+        
+        // Manual attendance marking
+        document.querySelectorAll('.mark-btn').forEach(button => {
+            button.addEventListener('click', function() {
+                const studentId = this.getAttribute('data-student-id');
+                const status = this.getAttribute('data-status');
+                const row = document.querySelector(`tr[data-student-id="${studentId}"]`);
+                const statusBadge = row.querySelector('.attendance-status');
+                
+                // Update UI first for immediate feedback
+                statusBadge.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+                statusBadge.classList.remove('bg-success', 'bg-warning', 'bg-danger');
+                
+                if (status === 'present') {
+                    statusBadge.classList.add('bg-success');
+                } else if (status === 'late') {
+                    statusBadge.classList.add('bg-warning');
+                } else {
+                    statusBadge.classList.add('bg-danger');
+                }
+                
+                // Send request to server
+                fetch("{{ url_for('mark_attendance', session_id=session.id) }}", {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ 
+                        student_id: studentId,
+                        status: status
+                    }),
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (!data.success) {
+                        console.error('Error marking attendance:', data.message);
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                });
+            });
+        });
+    });
+</script>
+{% endif %}
+{% endblock %}
