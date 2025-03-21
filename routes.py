@@ -831,7 +831,7 @@ def face_registration():
                 flash('No face detected in the image. Please try again.', 'danger')
             else:
                 # Check for duplicate faces
-                students_with_faces = User.query.filter(User.face_encoding.isnot(None)).all()
+                students_with_faces = User.query.filter(User.face_encoding != None).all()
                 existing_encodings = [s.get_face_encoding() for s in students_with_faces if s.id != current_user.id]
                 
                 if is_duplicate_face(face_encoding, existing_encodings):
