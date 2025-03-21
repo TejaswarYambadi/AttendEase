@@ -159,8 +159,11 @@
         const faceOverlay = document.getElementById('face-overlay');
         let streaming = false;
         
-        // Start webcam
-        startBtn.addEventListener('click', async function() {
+        // Hide start button, we'll start automatically
+        startBtn.style.display = 'none';
+        
+        // Function to start webcam
+        async function startWebcam() {
             try {
                 const constraints = {
                     video: {
@@ -186,10 +189,23 @@
                     resultCanvas.width = video.videoWidth;
                     resultCanvas.height = video.videoHeight;
                 });
+                
+                return true;
             } catch (err) {
                 console.error('Error accessing webcam:', err);
                 alert('Could not access webcam. Please ensure you have webcam permissions enabled.');
+                return false;
             }
+        }
+        
+        // Start camera automatically when page loads
+        setTimeout(() => {
+            startWebcam();
+        }, 500);
+        
+        // Keep the click event for the button as a fallback
+        startBtn.addEventListener('click', async function() {
+            await startWebcam();
         });
         
         // Capture image

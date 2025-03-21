@@ -18,6 +18,8 @@ class WebcamHandler {
         this.captureInterval = null;
         this.captureCallback = options.captureCallback || null;
         this.captureIntervalTime = options.captureIntervalTime || 1000;
+        this.autoStart = options.autoStart !== undefined ? options.autoStart : true;
+        this.autoCapture = options.autoCapture !== undefined ? options.autoCapture : true;
         
         // Set up canvas
         this.context = this.canvasElement.getContext('2d');
@@ -42,10 +44,18 @@ class WebcamHandler {
         // Set up button event listeners
         if (this.startButton) {
             this.startButton.addEventListener('click', this.startCamera);
+            // Hide the start button as we'll start automatically
+            if (this.autoStart) {
+                this.startButton.style.display = 'none';
+            }
         }
         
         if (this.captureButton) {
             this.captureButton.addEventListener('click', this.startCaptureInterval);
+            // Hide the capture button if auto-capturing
+            if (this.autoCapture) {
+                this.captureButton.style.display = 'none';
+            }
         }
         
         if (this.stopButton) {
@@ -57,6 +67,21 @@ class WebcamHandler {
             this.canvasElement.width = this.videoElement.videoWidth;
             this.canvasElement.height = this.videoElement.videoHeight;
         });
+        
+        // Auto-start camera when page loads
+        if (this.autoStart) {
+            // Use setTimeout to ensure DOM is fully loaded
+            setTimeout(() => {
+                this.startCamera().then(success => {
+                    // Start auto-capturing if enabled and camera started successfully
+                    if (success && this.autoCapture) {
+                        setTimeout(() => {
+                            this.startCaptureInterval();
+                        }, 500);
+                    }
+                });
+            }, 500);
+        }
     }
     
     /**
