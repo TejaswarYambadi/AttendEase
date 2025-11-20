@@ -73,16 +73,16 @@
                             <table class="table table-hover">
                                 <thead>
                                     <tr>
-                                        <th>Course Name</th>
-                                        <th>Code</th>
-                                        <th>Students</th>
-                                        <th>Actions</th>
+                                        <th style="color: white;">Course Name</th>
+                                        <th style="color: white;">Code</th>
+                                        <th style="color: white;">Students</th>
+                                        <th style="color: white;">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {% for course in courses %}
                                         <tr>
-                                            <td>{{ course.name }}</td>
+                                            <td style="color: white;">{{ course.name }}</td>
                                             <td><span class="badge bg-secondary">{{ course.code }}</span></td>
                                             <td>
                                                 {% set enrollment_count = course.enrollments|length %}

@@ -29,17 +29,17 @@
                     <table class="table table-hover align-middle">
                         <thead>
                             <tr>
-                                <th>Course Name</th>
-                                <th>Code</th>
-                                <th>Students</th>
-                                <th>Sessions</th>
-                                <th>Actions</th>
+                                <th style="color: white;">Course Name</th>
+                                <th style="color: white;">Code</th>
+                                <th style="color: white;">Students</th>
+                                <th style="color: white;">Sessions</th>
+                                <th style="color: white;">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             {% for item in course_data %}
                                 <tr>
-                                    <td class="fw-medium">{{ item.course.name }}</td>
+                                    <td class="fw-medium" style="color: white;">{{ item.course.name }}</td>
                                     <td><span class="badge bg-secondary">{{ item.course.code }}</span></td>
                                     <td>
                                         <div class="d-flex align-items-center">
