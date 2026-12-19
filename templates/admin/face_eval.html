@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header, stat_card %}
+{% from 'components/table.html' import data_table %}
+{% from 'components/forms.html' import form_field %}
+{% from 'components/job.html' import job_progress %}
+
+{% block title %}Face evaluation{% endblock %}
+
+{%- macro pct(count, total, value) -%}
+{%- if value is none %}Not enough photos{% else %}{{ '%.3f'|format(100 * value) }}% ({{ count }}/{{ total }}){% endif -%}
+{%- endmacro %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('admin.dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Face evaluation</li>
+    </ol>
+</nav>
+
+{{ page_header('Face evaluation', subtitle='Test the camera check on your own photos: how often it matches the wrong person, and how often it misses the right one.', icon='person-bounding-box') }}
+
+<div class="row g-4">
+    <div class="col-xl-5">
+        <section class="card mb-4" aria-labelledby="upload-heading">
+            <div class="card-header"><h2 class="h5 mb-0" id="upload-heading"><i class="bi bi-upload me-2" aria-hidden="true"></i>Run a test</h2></div>
+            <form method="POST" action="{{ url_for('admin_system.face_eval_run') }}" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="card-body">
+                    <p class="small">Upload a ZIP file with one folder per person and at least 2 photos in each folder,
+                        for at least 2 people. Up to {{ max_mb }} MB. Only use photos of people who agreed to this.</p>
+                    <div class="mb-3">
+                        <label for="dataset" class="form-label">ZIP file of photos</label>
+                        <input type="file" class="form-control" id="dataset" name="dataset" accept=".zip,application/zip" required
+                               aria-describedby="dataset-help">
+                        <div class="form-text" id="dataset-help">The photos are deleted as soon as the test ends.
+                            Only the results are kept, never photos, names or file names.</div>
+                    </div>
+                    {%- if not models_ok %}
+                    <div class="alert alert-warning small mb-0" role="note"><i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>Face recognition is not
+                        set up yet. <a href="{{ url_for('admin_system.system') }}">Set it up in System</a> first.</div>
+                    {%- endif %}
+                </div>
+                <div class="card-footer d-flex justify-content-end">
+                    <button type="submit" class="btn btn-primary" data-loading data-loading-text="Uploading"
+                            {%- if not models_ok or running %} disabled{% endif %}>
+                        <i class="bi bi-graph-up me-1" aria-hidden="true"></i>Upload and test
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <section class="card" aria-labelledby="tuning-heading">
+            <div class="card-header"><h2 class="h5 mb-0" id="tuning-heading"><i class="bi bi-sliders2 me-2" aria-hidden="true"></i>How strict the match is</h2></div>
+            <form method="POST" action="{{ url_for('admin_system.face_eval_apply') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="card-body">
+                    <p class="small">In use now: match score <strong>{{ '%.3f'|format(tuning.threshold) }}</strong>,
+                        gap <strong>{{ '%.3f'|format(tuning.margin) }}</strong>.
+                        {%- if tuning.threshold_env or tuning.margin_env %} These are set by your IT team on the server and can't be changed here.{% endif %}</p>
+                    {{ form_field('threshold', 'Match score needed', type='number', value=form.threshold, required=True,
+                                  step='0.001', min='0.001', max='0.999', error=errors.threshold,
+                                  help='Higher means fewer wrong matches but more missed matches.') }}
+                    {{ form_field('margin', 'Gap to the next closest student', type='number', value=form.margin, required=True,
+                                  step='0.001', min='0', max='0.999', error=errors.margin, wrapper_class='mb-0',
+                                  help='If two students look too alike, the teacher is asked to confirm.') }}
+                    <details class="small text-muted mt-3 mb-0">
+                        <summary>Technical details (for your IT team)</summary>
+                        <p class="mt-2 mb-0">Threshold source: {{ tuning.threshold_source }}; margin source: {{ tuning.margin_source }}.
+                            The threshold is a cosine similarity and is also used by the enrollment duplicate check. Environment values
+                            (<code>FACE_MATCH_THRESHOLD</code>, <code>FACE_MATCH_MARGIN</code>) always win.</p>
+                    </details>
+                </div>
+                <div class="card-footer d-flex justify-content-end">
+                    <button type="submit" class="btn btn-primary" data-loading
+                            {%- if tuning.threshold_env or tuning.margin_env %} disabled{% endif %}>Save</button>
+                </div>
+            </form>
+        </section>
+    </div>
+
+    <div class="col-xl-7">
+        <section class="card" aria-labelledby="report-heading">
+            <div class="card-header"><h2 class="h5 mb-0" id="report-heading"><i class="bi bi-graph-up me-2" aria-hidden="true"></i>Results</h2></div>
+            <div class="card-body">
+            {%- if job and job.state == 'running' %}
+                {{ job_progress(url_for('admin_system.job_status', job_id=job.id), job, 'Test progress',
+                                done_url=url_for('admin_system.face_eval_page', job=job.id)) }}
+            {%- elif job and job.state == 'error' %}
+                <div class="alert alert-danger mb-0" role="alert"><i class="bi bi-x-circle-fill me-1" aria-hidden="true"></i>{{ job.error }}
+                    The uploaded photos were deleted.</div>
+            {%- elif report %}
+                <p class="small text-muted">Finished in {{ report.seconds }} s. The uploaded photos were deleted.</p>
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6">{{ stat_card('Wrong matches at ' ~ '%.3f'|format(report.threshold), pct(report.at_threshold.false_accepts, report.impostor_pairs, report.at_threshold.far), icon='person-x', tone='danger', hint='Two different people seen as the same') }}</div>
+                    <div class="col-sm-6">{{ stat_card('Missed matches at ' ~ '%.3f'|format(report.threshold), pct(report.at_threshold.false_rejects, report.genuine_pairs, report.at_threshold.frr), icon='person-check', tone='warning', hint='The same person not recognised') }}</div>
+                </div>
+                <dl class="row small">
+                    <dt class="col-sm-5">Photos found</dt><dd class="col-sm-7">{{ report.images_found }} in {{ report.person_folders }} folder(s)</dd>
+                    <dt class="col-sm-5">Photos used</dt><dd class="col-sm-7">{{ report.images_used }} ({{ report.usable_people }} people with 2 or more usable photos)</dd>
+                    <dt class="col-sm-5">Photos skipped</dt><dd class="col-sm-7">{{ report.images_skipped }}</dd>
+                </dl>
+                <h3 class="h6">Results at each match score</h3>
+                {% call data_table('Wrong matches and missed matches at each match score', classes='table-sm', sticky=False) %}
+                    <thead><tr><th scope="col">Match score</th><th scope="col">Wrong matches</th><th scope="col">Missed matches</th></tr></thead>
+                    <tbody>
+                    {%- for row in report.sweep %}
+                        <tr{% if row.selected %} class="table-active"{% endif %}>
+                            <th scope="row">{{ '%.3f'|format(row.threshold) }}{% if row.selected %} <span class="badge text-bg-primary">tested</span>{% endif %}</th>
+                            <td>{{ pct(row.false_accepts, report.impostor_pairs, row.far) }}</td>
+                            <td>{{ pct(row.false_rejects, report.genuine_pairs, row.frr) }}</td>
+                        </tr>
+                    {%- endfor %}
+                    </tbody>
+                {% endcall %}
+                <h3 class="h6 mt-3">Keep in mind</h3>
+                <ul class="small mb-0">{% for c in report.caveats %}<li>{{ c }}</li>{% endfor %}</ul>
+                <details class="small text-muted mt-3 mb-0">
+                    <summary>Technical details (for your IT team)</summary>
+                    <dl class="row mt-2 mb-0">
+                        <dt class="col-sm-5">Engine</dt><dd class="col-sm-7">{{ report.engine }}, pairwise image-to-image</dd>
+                        <dt class="col-sm-5">Skipped images</dt><dd class="col-sm-7">{{ report.images_skipped }}{% if report.skipped %} ({% for code, n in report.skipped.items() %}{{ code }} {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}, not counted in FRR</dd>
+                        <dt class="col-sm-5">Genuine pairs</dt><dd class="col-sm-7">{{ report.genuine_pairs }}{% if report.genuine_summary %} (scores min {{ '%.3f'|format(report.genuine_summary[0]) }}, mean {{ '%.3f'|format(report.genuine_summary[1]) }}, max {{ '%.3f'|format(report.genuine_summary[2]) }}){% endif %}</dd>
+                        <dt class="col-sm-5">Impostor pairs</dt><dd class="col-sm-7">{{ report.impostor_pairs }}{% if report.impostor_summary %} (scores min {{ '%.3f'|format(report.impostor_summary[0]) }}, mean {{ '%.3f'|format(report.impostor_summary[1]) }}, max {{ '%.3f'|format(report.impostor_summary[2]) }}){% endif %}</dd>
+                        <dt class="col-sm-5">Metrics</dt><dd class="col-sm-7">Wrong matches = FAR (false accept rate); missed matches = FRR (false reject rate); match score = cosine threshold.</dd>
+                    </dl>
+                </details>
+            {%- else %}
+                <p class="mb-2">No test run yet.</p>
+                <p class="small text-muted mb-0">The match settings are only starting values until you test them on your school's own photos.
+                    The camera can be fooled by a photo, so teachers should watch while it is used.</p>
+            {%- endif %}
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/jobs.js') }}"></script>{% endblock %}

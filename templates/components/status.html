@@ -1,0 +1,13 @@
+{#- Attendance status badge (M4-S1, UX-8): colour + icon + text label, never colour alone.
+    Mirrors AttendEase.renderStatusBadge in static/js/ui.js; keep the two in step.
+    extra_class adds hooks such as 'attendance-status' used by page scripts.
+-#}
+{% set _STATUS = {
+    'present': ('text-bg-success', 'check-circle-fill', 'Present'),
+    'late': ('text-bg-warning', 'clock-fill', 'Late'),
+    'absent': ('text-bg-danger', 'x-circle-fill', 'Absent'),
+} %}
+{% macro badge_status(status, extra_class='') -%}
+{%- set s = _STATUS.get(status, ('text-bg-secondary', 'dash-circle', 'Not marked')) -%}
+<span class="badge status-badge {{ s[0] }}{% if extra_class %} {{ extra_class }}{% endif %}" data-status="{{ status if status in _STATUS else 'na' }}"><i class="bi bi-{{ s[1] }}" aria-hidden="true"></i>{{ s[2] }}</span>
+{%- endmacro %}

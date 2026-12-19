@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header %}
+{% from 'components/forms.html' import form_field %}
+
+{% block title %}Edit Course{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('teacher.teacher_dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('teacher.course_management') }}">Course Management</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Edit Course</li>
+    </ol>
+</nav>
+
+{{ page_header('Edit Course', subtitle=course.name ~ ' (' ~ course.code ~ ')', icon='pencil-square') }}
+
+<section class="card" style="max-width: 880px;" aria-labelledby="course-details-heading">
+    <div class="card-header">
+        <h2 class="h5 mb-0" id="course-details-heading"><i class="bi bi-book me-2" aria-hidden="true"></i>Course Details</h2>
+    </div>
+    <form method="POST" action="{{ url_for('teacher.edit_course', course_id=course.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="card-body">
+            {{ form_field('name', 'Course Name', value=form.name, required=True, maxlength=100) }}
+            {{ form_field('code', 'Course Code', value=form.code, required=True, maxlength=20) }}
+            {{ form_field('description', 'Description', type='textarea', value=form.description, rows=3) }}
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label for="term_id" class="form-label">Term</label>
+                    <select class="form-select" id="term_id" name="term_id">
+                        <option value="" {% if not form.term_id %}selected{% endif %}>No term</option>
+                        {% for t in terms %}
+                        <option value="{{ t.id }}" {% if form.term_id == t.id %}selected{% endif %}>{{ t.label }}{% if t.id == default_term_id %} (current){% endif %}</option>
+                        {% endfor %}
+                        {# Keep an archived term the course already uses selectable, so editing other fields still saves. #}
+                        {% if course.term and not course.term.is_available %}
+                        <option value="{{ course.term.id }}" {% if form.term_id == course.term.id %}selected{% endif %}>{{ course.term.label }} (archived)</option>
+                        {% endif %}
+                    </select>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label for="classroom_id" class="form-label">Classroom <span class="text-muted">(optional)</span></label>
+                    <select class="form-select" id="classroom_id" name="classroom_id">
+                        <option value="" {% if not form.classroom_id %}selected{% endif %}>No classroom</option>
+                        {% for r in classrooms %}
+                        <option value="{{ r.id }}" {% if form.classroom_id == r.id %}selected{% endif %}>{{ r.label }}</option>
+                        {% endfor %}
+                        {% if course.classroom and course.classroom.is_archived %}
+                        <option value="{{ course.classroom.id }}" {% if form.classroom_id == course.classroom.id %}selected{% endif %}>{{ course.classroom.label }} (archived)</option>
+                        {% endif %}
+                    </select>
+                </div>
+            </div>
+        </div>
+        <div class="card-footer d-flex justify-content-end gap-2">
+            <a href="{{ url_for('teacher.course_management') }}" class="btn btn-secondary">Cancel</a>
+            <button type="submit" class="btn btn-primary" data-loading>Save changes</button>
+        </div>
+    </form>
+</section>
+{% endblock %}

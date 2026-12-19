@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block title %}File too large{% endblock %}
+
+{% block content %}
+<section class="card text-center mx-auto" style="max-width: 640px;" aria-labelledby="error-title">
+    <div class="card-body p-5">
+        <p class="error-code text-warning mb-3" aria-hidden="true">413</p>
+        <h1 class="h3 mb-3" id="error-title">That was too large<span class="visually-hidden"> (error 413)</span></h1>
+        <p class="lead text-muted mb-4">
+            What you sent is too large (the limit is 4 MB). Go back and try a smaller picture.
+        </p>
+        <div class="d-flex flex-wrap justify-content-center gap-2">
+            <a href="{{ url_for('main.index') }}" class="btn btn-primary px-4">
+                <i class="bi bi-house me-2" aria-hidden="true"></i>Go to home page
+            </a>
+            <button type="button" class="btn btn-outline-secondary px-4" onclick="history.back()">
+                <i class="bi bi-arrow-left me-2" aria-hidden="true"></i>Go back
+            </button>
+        </div>
+    </div>
+</section>
+{% endblock %}

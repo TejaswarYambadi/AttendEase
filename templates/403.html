@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}No access{% endblock %}
+
+{% block content %}
+<section class="card text-center mx-auto" style="max-width: 640px;" aria-labelledby="error-title">
+    <div class="card-body p-5">
+        <p class="error-code text-danger mb-3" aria-hidden="true">403</p>
+        <h1 class="h3 mb-3" id="error-title">You can't open this page<span class="visually-hidden"> (error 403)</span></h1>
+        <p class="lead text-muted mb-4">
+            Your account doesn't have access to this page. If you think it should, ask your school admin.
+        </p>
+        <div class="d-flex flex-wrap justify-content-center gap-2">
+            <a href="{{ url_for('main.index') }}" class="btn btn-primary px-4">
+                <i class="bi bi-house me-2" aria-hidden="true"></i>Go to home page
+            </a>
+        </div>
+    </div>
+</section>
+{% endblock %}

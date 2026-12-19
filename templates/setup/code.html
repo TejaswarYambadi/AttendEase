@@ -1,0 +1,19 @@
+{% extends "setup/_layout.html" %}
+{% from 'components/forms.html' import form_field %}
+{% block title %}Setup - Setup code{% endblock %}
+{% block setup_title %}Welcome to AttendEase{% endblock %}
+{% block setup_body %}
+<p>Let's get your school set up. Enter the <strong>setup code</strong> you were given
+by the person who installed AttendEase.</p>
+<form method="POST" action="{{ url_for('setup.start') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {{ form_field('setup_code', 'Setup code', icon='shield-lock', required=True, autocomplete='off',
+                  spellcheck='false', maxlength=20, placeholder='XXXX-XXXX-XXXX',
+                  help='Installer: the code is shown in the server window when the app starts.') }}
+    <div class="d-grid">
+        <button type="submit" class="btn btn-primary" data-loading data-loading-text="Checking">
+            <i class="bi bi-arrow-right me-2" aria-hidden="true"></i>Continue
+        </button>
+    </div>
+</form>
+{% endblock %}

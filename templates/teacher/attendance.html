@@ -1,253 +1,520 @@
-{% extends "layout.html" %}
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header, empty_state, stat_card %}
+{% from 'components/table.html' import data_table %}
+{% from 'components/status.html' import badge_status %}
+{% from 'components/forms.html' import form_field %}
+{% from 'components/modal.html' import confirm_modal %}
 
 {% block title %}
     {% if take_attendance %}
         Take Attendance
     {% else %}
-        Attendance Sessions
+        Classes
     {% endif %}
 {% endblock %}
 
-{% block content %}
-<div class="container py-4">
-    <nav aria-label="breadcrumb">
-        <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="{{ url_for('teacher_dashboard') }}">Dashboard</a></li>
-            <li class="breadcrumb-item"><a href="{{ url_for('course_management') }}">Courses</a></li>
-            {% if take_attendance %}
-                <li class="breadcrumb-item"><a href="{{ url_for('course_attendance', course_id=course.id) }}">Attendance</a></li>
-                <li class="breadcrumb-item active" aria-current="page">Take Attendance</li>
-            {% else %}
-                <li class="breadcrumb-item active" aria-current="page">Attendance</li>
-            {% endif %}
-        </ol>
-    </nav>
+{% block head %}
+{% if take_attendance %}
+<style>
+/* Take-attendance page (M4-S3): roster rows, segmented status control, recognition state. */
+.roster-row:focus { outline: 2px solid var(--bs-primary); outline-offset: -2px; }
+.roster-row:focus-within { background: var(--bs-tertiary-bg); }
+.status-seg .btn { min-width: 2.75rem; }
+.status-seg .btn[aria-pressed="true"] { font-weight: 600; }
+.status-seg .btn-outline-success[aria-pressed="true"] { color: #fff; background: var(--bs-success); }
+.status-seg .btn-outline-warning[aria-pressed="true"] { color: #000; background: var(--bs-warning); }
+.status-seg .btn-outline-danger[aria-pressed="true"] { color: #fff; background: var(--bs-danger); }
+.recognition-state { display: inline-flex; align-items: center; gap: .5rem; }
+.recognition-state .state-dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--bs-secondary); }
+.recognition-state[data-state="scanning"] .state-dot { background: var(--bs-success); animation: ae-pulse 1.2s infinite; }
+.recognition-state[data-state="confirm"] .state-dot { background: var(--bs-warning); }
+.recognition-state[data-state="error"] .state-dot { background: var(--bs-danger); }
+@keyframes ae-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .recognition-state .state-dot { animation: none !important; } }
+kbd.key-hint { font-size: .75em; }
+</style>
+{% endif %}
+{% endblock %}
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h2 class="mb-0">
-                {% if take_attendance %}
-                    <i class="fas fa-camera me-2"></i>Take Attendance
-                {% else %}
-                    <i class="fas fa-calendar-check me-2"></i>Attendance Sessions
-                {% endif %}
-            </h2>
-            <p class="text-muted mb-0">{{ course.name }} ({{ course.code }})</p>
-        </div>
-        {% if not take_attendance %}
-            <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newSessionModal">
-                <i class="fas fa-plus me-1"></i> New Session
-            </button>
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('teacher.teacher_dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('teacher.course_management') }}">Courses</a></li>
+        {% if take_attendance %}
+            <li class="breadcrumb-item"><a href="{{ url_for('teacher.course_attendance', course_id=course.id) }}">Attendance</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Take Attendance</li>
+        {% else %}
+            <li class="breadcrumb-item active" aria-current="page">Attendance</li>
         {% endif %}
-    </div>
-    
-    {% if take_attendance %}
-        <!-- Take Attendance Interface -->
-        <div class="row">
-            <div class="col-lg-5">
-                <div class="card border-0 shadow-sm mb-4">
-                    <div class="card-header bg-dark">
-                        <h5 class="mb-0"><i class="fas fa-camera me-2"></i>Face Recognition</h5>
-                    </div>
-                    <div class="card-body">
-                        <div class="text-center mb-3">
-                            <div id="camera-container" class="position-relative mx-auto mb-3" style="max-width: 400px;">
-                                <video id="webcam" class="img-fluid rounded" autoplay playsinline></video>
-                                <canvas id="canvas" class="d-none position-absolute top-0 start-0"></canvas>
-                                <div id="loading-indicator" class="position-absolute top-50 start-50 translate-middle d-none">
-                                    <div class="spinner-border text-primary" role="status">
-                                        <span class="visually-hidden">Loading...</span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="d-flex justify-content-center">
-                                <button id="start-btn" class="btn btn-primary me-2">
-                                    <i class="fas fa-play me-1"></i> Start Camera
-                                </button>
-                                <button id="capture-btn" class="btn btn-success me-2" disabled>
-                                    <i class="fas fa-camera me-1"></i> Capture
-                                </button>
-                                <button id="stop-btn" class="btn btn-secondary" disabled>
-                                    <i class="fas fa-stop me-1"></i> Stop
-                                </button>
-                            </div>
-                        </div>
-                        <div id="recognition-result" class="mt-3 d-none">
-                            <div class="alert alert-success">
-                                <h5 class="mb-1"><i class="fas fa-check-circle me-2"></i>Student Recognized</h5>
-                                <p class="mb-0" id="recognized-student">Name: <strong id="student-name"></strong></p>
-                            </div>
-                        </div>
-                        <div class="card mt-3">
-                            <div class="card-body">
-                                <h6 class="mb-3">Session Information</h6>
-                                <p class="mb-1"><i class="fas fa-calendar me-2"></i>Date: <strong>{{ session.date.strftime('%d %b, %Y') }}</strong></p>
-                                <p class="mb-0"><i class="fas fa-clock me-2"></i>Started at: <strong>{{ session.start_time.strftime('%H:%M') }}</strong></p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-7">
-                <div class="card border-0 shadow-sm">
-                    <div class="card-header bg-dark">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <h5 class="mb-0"><i class="fas fa-users me-2"></i>Students List</h5>
-                            <a href="{{ url_for('course_attendance', course_id=course.id) }}" class="btn btn-sm btn-outline-light">
-                                <i class="fas fa-times me-1"></i> End Session
-                            </a>
-                        </div>
-                    </div>
-                    <div class="card-body p-0">
-                        <div class="table-responsive">
-                            <table class="table table-hover align-middle">
-                                <thead>
-                                    <tr>
-                                        <th>Student</th>
-                                        <th>Face Status</th>
-                                        <th>Attendance</th>
-                                        <th>Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for item in students_data %}
-                                        <tr data-student-id="{{ item.student.id }}" id="student-row-{{ item.student.id }}">
-                                            <td>
-                                                <div class="d-flex align-items-center">
-                                                    <div class="student-avatar bg-secondary rounded-circle d-flex align-items-center justify-content-center me-2" style="width: 40px; height: 40px;">
-                                                        <i class="fas fa-user text-light"></i>
-                                                    </div>
-                                                    <div>
-                                                        <h6 class="mb-0">{{ item.student.username }}</h6>
-                                                        <small class="text-muted">{{ item.student.email }}</small>
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td>
-                                                {% if item.has_face %}
-                                                    <span class="badge bg-success"><i class="fas fa-check me-1"></i>Registered</span>
-                                                {% else %}
-                                                    <span class="badge bg-warning"><i class="fas fa-exclamation-triangle me-1"></i>Not Registered</span>
-                                                {% endif %}
-                                            </td>
-                                            <td>
-                                                <span class="attendance-status badge {% if item.record.status == 'present' %}bg-success{% elif item.record.status == 'late' %}bg-warning{% else %}bg-danger{% endif %}">
-                                                    {{ item.record.status|capitalize }}
-                                                </span>
-                                            </td>
-                                            <td>
-                                                <div class="btn-group btn-group-sm" role="group">
-                                                    <button type="button" class="btn btn-success mark-btn" data-status="present" data-student-id="{{ item.student.id }}">
-                                                        <i class="fas fa-check"></i>
-                                                    </button>
-                                                    <button type="button" class="btn btn-warning mark-btn" data-status="late" data-student-id="{{ item.student.id }}">
-                                                        <i class="fas fa-clock"></i>
-                                                    </button>
-                                                    <button type="button" class="btn btn-danger mark-btn" data-status="absent" data-student-id="{{ item.student.id }}">
-                                                        <i class="fas fa-times"></i>
-                                                    </button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    {% else %}
-        <!-- Attendance Sessions List -->
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-dark">
-                <h5 class="mb-0"><i class="fas fa-list me-2"></i>Attendance Sessions</h5>
-            </div>
-            <div class="card-body p-0">
-                {% if sessions_data %}
-                    <div class="table-responsive">
-                        <table class="table table-hover align-middle">
-                            <thead>
-                                <tr>
-                                    <th>Date</th>
-                                    <th>Attendance</th>
-                                    <th>Status</th>
-                                    <th>Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for item in sessions_data %}
-                                    <tr>
-                                        <td>
-                                            <div>
-                                                <h6 class="mb-0">{{ item.session.date.strftime('%d %b, %Y') }}</h6>
-                                                <small class="text-muted">Started: {{ item.session.start_time.strftime('%H:%M') }}</small>
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <div class="progress" style="height: 8px;">
-                                                <div class="progress-bar bg-success" role="progressbar" style="width: {{ item.attendance_rate }}%"></div>
-                                            </div>
-                                            <small class="text-muted">{{ item.present_count }}/{{ item.total_students }} students ({{ item.attendance_rate }}%)</small>
-                                        </td>
-                                        <td>
-                                            {% if item.session.end_time %}
-                                                <span class="badge bg-secondary">Completed</span>
-                                            {% else %}
-                                                <span class="badge bg-success">Active</span>
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            <div class="btn-group btn-group-sm">
-                                                <a href="{{ url_for('take_attendance', session_id=item.session.id) }}" class="btn btn-outline-primary">
-                                                    <i class="fas fa-camera me-1"></i> Continue
-                                                </a>
-                                                <button type="button" class="btn btn-outline-danger">
-                                                    <i class="fas fa-trash-alt"></i>
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                {% else %}
-                    <div class="text-center p-5">
-                        <div class="mb-3">
-                            <i class="fas fa-calendar-times text-muted fa-4x"></i>
-                        </div>
-                        <h4>No attendance sessions yet</h4>
-                        <p class="text-muted">Start by creating a new attendance session using the button above.</p>
-                    </div>
-                {% endif %}
+    </ol>
+</nav>
+
+{% if take_attendance %}
+    {% call page_header('Take Attendance', subtitle=course.name ~ ' (' ~ course.code ~ ') · ' ~ session.date.strftime('%d %b, %Y') ~ ', started ' ~ session.start_time.strftime('%H:%M') ~ ((', ended ' ~ session.end_time.strftime('%H:%M')) if session.end_time else ''), icon='clipboard-check') %}
+        {% if session.end_time %}
+            <a href="{{ url_for('teacher.course_attendance', course_id=course.id) }}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1" aria-hidden="true"></i> Back to classes
+            </a>
+        {% else %}
+            <form method="POST" action="{{ url_for('teacher.end_attendance_session', session_id=session.id) }}" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-outline-danger" data-loading>
+                    <i class="bi bi-flag me-1" aria-hidden="true"></i> End class
+                </button>
+            </form>
+        {% endif %}
+    {% endcall %}
+{% else %}
+    {% call page_header('Classes', subtitle=course.name ~ ' (' ~ course.code ~ ')', icon='calendar-check') %}
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newSessionModal">
+            <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Start a class
+        </button>
+    {% endcall %}
+{% endif %}
+
+{% if take_attendance %}
+    {#- Unmarked = no record yet, or the default 'absent' record created with the session
+        (marked_by 'system'; face matches only ever write 'present'). -#}
+    {% set counts = namespace(present=0, late=0, absent=0, unmarked=0) %}
+    {% for item in students_data %}
+        {% set r = item.record %}
+        {% if not r or (r.status == 'absent' and r.marked_by == 'system') %}
+            {% set counts.unmarked = counts.unmarked + 1 %}
+        {% elif r.status == 'present' %}{% set counts.present = counts.present + 1 %}
+        {% elif r.status == 'late' %}{% set counts.late = counts.late + 1 %}
+        {% else %}{% set counts.absent = counts.absent + 1 %}
+        {% endif %}
+    {% endfor %}
+
+    <div id="attendance-app"
+         data-ended="{{ '1' if session.end_time else '0' }}"
+         data-face="{{ '1' if face_available else '0' }}"
+         data-mark-url="{{ url_for('teacher.mark_attendance', session_id=session.id) }}"
+         data-bulk-url="{{ url_for('teacher.bulk_mark_absent', session_id=session.id) }}"
+         data-recognize-url="{{ url_for('teacher.face_recognition_attendance', session_id=session.id) }}"
+         data-confirm-url="{{ url_for('teacher.face_confirm', session_id=session.id) }}"
+         data-history-url="{{ url_for('teacher.record_history', record_id=0) }}">
+
+    {% if session.end_time %}
+        <!-- AF-5: ended sessions are read-only for the camera and bulk marking; single corrections need a reason (M2-S4). -->
+        <div class="alert alert-secondary d-flex gap-2" role="status" id="session-ended-banner">
+            <i class="bi bi-lock mt-1" aria-hidden="true"></i>
+            <div>
+                <strong>This class has ended.</strong>
+                The camera and "mark all" are turned off. You can still change a student's mark, but you need to give a reason.
             </div>
         </div>
     {% endif %}
+    <!-- Shown by the page script when the session is ended elsewhere while this page is open. -->
+    <div class="alert alert-warning d-none" role="alert" id="session-ended-live">
+        <i class="bi bi-lock me-2" aria-hidden="true"></i><strong>This class has just been ended.</strong>
+        You can't mark on this page any more. <a href="{{ url_for('teacher.take_attendance', session_id=session.id) }}" class="alert-link">Reload the page</a> to change marks with a reason.
+    </div>
+
+    <!-- Live counters -->
+    <div class="row g-3 mb-4" id="attendance-counters" aria-label="Attendance counts">
+        <div class="col-6 col-md-3">{{ stat_card('Present', counts.present, icon='check-circle', tone='success', value_id='count-present') }}</div>
+        <div class="col-6 col-md-3">{{ stat_card('Late', counts.late, icon='clock', tone='warning', value_id='count-late') }}</div>
+        <div class="col-6 col-md-3">{{ stat_card('Absent', counts.absent, icon='x-circle', tone='danger', hint='Marked absent', value_id='count-absent') }}</div>
+        <div class="col-6 col-md-3">{{ stat_card('Unmarked', counts.unmarked, icon='hourglass-split', tone='secondary', hint='Absent if not marked', value_id='count-unmarked') }}</div>
+    </div>
+    <p class="visually-hidden" id="counts-live" role="status" aria-live="polite"></p>
+
+    <div class="row g-4">
+        <!-- Roster (left): always usable, with or without the camera -->
+        <div class="col-xl-7 order-2 order-xl-1">
+            <section class="card" aria-labelledby="students-heading">
+                <div class="card-header">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <h2 class="h5 mb-0" id="students-heading"><i class="bi bi-people me-2" aria-hidden="true"></i>Students</h2>
+                        {% if not session.end_time and students_data %}
+                            <!-- Bulk absent: JS asks for confirmation in #bulkAbsentModal; without JS this form posts directly. -->
+                            <form method="POST" action="{{ url_for('teacher.bulk_mark_absent', session_id=session.id) }}" id="bulk-absent-form">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" id="bulk-absent-btn"
+                                        {% if not counts.unmarked %}disabled{% endif %}>
+                                    <i class="bi bi-person-x me-1" aria-hidden="true"></i> Mark the rest absent
+                                </button>
+                            </form>
+                        {% endif %}
+                    </div>
+                    {% if students_data %}
+                    <div class="row g-2 mt-2" role="search" aria-label="Filter students">
+                        <div class="col-sm-7">
+                            <label for="roster-search" class="visually-hidden">Search students by name or email</label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+                                <input type="search" class="form-control" id="roster-search" placeholder="Search name or email" autocomplete="off">
+                            </div>
+                        </div>
+                        <div class="col-sm-5">
+                            <label for="roster-filter" class="visually-hidden">Show students with status</label>
+                            <select class="form-select form-select-sm" id="roster-filter">
+                                <option value="all">All students</option>
+                                <option value="unmarked">Unmarked</option>
+                                <option value="present">Present</option>
+                                <option value="late">Late</option>
+                                <option value="absent">Absent</option>
+                            </select>
+                        </div>
+                    </div>
+                    <p class="small text-body-secondary mb-0 mt-2" id="roster-help">
+                        <i class="bi bi-keyboard me-1" aria-hidden="true"></i>
+                        Shortcut: click a student, then press <kbd class="key-hint">P</kbd> for present, <kbd class="key-hint">L</kbd> for late or <kbd class="key-hint">A</kbd> for absent. Use the arrow keys to move up and down.
+                    </p>
+                    {% endif %}
+                </div>
+                <div class="card-body p-0">
+                    {% if students_data %}
+                    {% call data_table('Students in this class and their attendance') %}
+                        <thead>
+                            <tr>
+                                <th scope="col">Student</th>
+                                <th scope="col">Attendance</th>
+                                <th scope="col">Mark</th>
+                            </tr>
+                        </thead>
+                        <tbody id="roster-body">
+                            {% for item in students_data %}
+                                {% set r = item.record %}
+                                {% set unmarked = not r or (r.status == 'absent' and r.marked_by == 'system') %}
+                                {% set current = r.status if r else None %}
+                                <tr class="roster-row" tabindex="0" data-student-id="{{ item.student.id }}" id="student-row-{{ item.student.id }}"
+                                    data-name="{{ item.student.display_name }}" data-email="{{ item.student.email or '' }}"
+                                    data-status="{{ current or 'na' }}" data-marked="{{ '0' if unmarked else '1' }}"
+                                    aria-describedby="roster-help">
+                                    <td>
+                                        <div class="d-flex align-items-center">
+                                            <span class="student-avatar me-2" aria-hidden="true"><i class="bi bi-person" aria-hidden="true"></i></span>
+                                            <div class="min-w-0">
+                                                <span class="d-block fw-semibold student-name">{{ item.student.display_name }}</span>
+                                                <small class="text-muted">{{ item.student.email }}</small>
+                                                <div>
+                                                {% if item.has_face %}
+                                                    <span class="badge text-bg-success"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>Face added</span>
+                                                {% else %}
+                                                    <span class="badge text-bg-warning"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>No face added</span>
+                                                {% endif %}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        {{ badge_status(current, 'attendance-status') }}
+                                        <small class="d-block text-body-secondary unmarked-note{% if not unmarked %} d-none{% endif %}">Not marked yet</small>
+                                    </td>
+                                    <td>
+                                        <!-- AF-6: a plain form POST is the no-JS fallback; the page script sends the same values as JSON. -->
+                                        <form method="POST" action="{{ url_for('teacher.mark_attendance', session_id=session.id) }}" class="mark-form d-flex flex-wrap align-items-center gap-1">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <input type="hidden" name="student_id" value="{{ item.student.id }}">
+                                            {% if session.end_time %}
+                                            <noscript>
+                                                <input type="text" name="reason" class="form-control form-control-sm mb-1" maxlength="500" required
+                                                       aria-label="Reason for changing {{ item.student.display_name }}'s mark" placeholder="Reason for the change">
+                                            </noscript>
+                                            {% endif %}
+                                            <div class="btn-group btn-group-sm status-seg" role="group" aria-label="Mark {{ item.student.display_name }}">
+                                                {% for value, label, tone, key in (('present', 'Present', 'success', 'P'), ('late', 'Late', 'warning', 'L'), ('absent', 'Absent', 'danger', 'A')) %}
+                                                <button type="submit" name="status" value="{{ value }}" class="btn btn-outline-{{ tone }} mark-btn"
+                                                        data-status="{{ value }}" data-student-id="{{ item.student.id }}"
+                                                        aria-pressed="{{ 'true' if (current == value and not unmarked) else 'false' }}"
+                                                        aria-label="Mark {{ item.student.display_name }} {{ value }}" title="{{ label }} ({{ key }})">
+                                                    {{ label }}
+                                                </button>
+                                                {% endfor %}
+                                            </div>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary history-btn"
+                                                    title="Change history" aria-label="Change history of {{ item.student.display_name }}"
+                                                    data-record-id="{{ r.id if r else '' }}"
+                                                    {% if not r %}disabled{% endif %}>
+                                                <i class="bi bi-clock-history" aria-hidden="true"></i>
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    {% endcall %}
+                    <p class="text-center text-body-secondary py-4 mb-0 d-none" id="roster-no-results" role="status">No students found.</p>
+                    {% else %}
+                        {{ empty_state('mortarboard', 'No students yet', 'Students need to join this course before you can take attendance.') }}
+                    {% endif %}
+                </div>
+            </section>
+        </div>
+
+        <!-- Camera panel (right): collapsible so manual-only use stays clean -->
+        <div class="col-xl-5 order-1 order-xl-2">
+            <section class="card" aria-labelledby="camera-heading">
+                <div class="card-header d-flex justify-content-between align-items-center gap-2">
+                    {% if session.end_time %}
+                        <h2 class="h5 mb-0" id="camera-heading"><i class="bi bi-camera-video-off me-2" aria-hidden="true"></i>Camera (off)</h2>
+                    {% else %}
+                        <h2 class="h5 mb-0" id="camera-heading"><i class="bi bi-camera-video me-2" aria-hidden="true"></i>Camera</h2>
+                    {% endif %}
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="camera-toggle"
+                            data-bs-toggle="collapse" data-bs-target="#camera-body" aria-controls="camera-body"
+                            aria-expanded="{{ 'true' if face_available else 'false' }}">
+                        <i class="bi bi-chevron-expand me-1" aria-hidden="true"></i><span id="camera-toggle-label">{{ 'Hide' if face_available else 'Show' }}</span>
+                    </button>
+                </div>
+                <div class="collapse{% if face_available %} show{% endif %}" id="camera-body">
+                <div class="card-body">
+                    {% if session.end_time %}
+                        <div class="alert alert-secondary mb-0" role="status">
+                            <h3 class="h6 mb-1"><i class="bi bi-lock me-2" aria-hidden="true"></i>Class ended</h3>
+                            <p class="mb-0">The camera is off for this class. You can change marks in the student list; each change needs a reason.</p>
+                        </div>
+                    {% elif not face_available %}
+                        <!-- No key or verified models (M3-S3): manual marking only. -->
+                        <div class="alert alert-warning mb-0" role="status" id="face-unavailable">
+                            <h3 class="h6 mb-1"><i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>{{ face_unavailable_message }}</h3>
+                            <p class="mb-0">Use the buttons in the student list to mark attendance.</p>
+                        </div>
+                    {% else %}
+                    <div id="face-unavailable" class="alert alert-warning d-none" role="status">
+                        <h3 class="h6 mb-1"><i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>{{ face_unavailable_message }}</h3>
+                        <p class="mb-0">Use the buttons in the student list to mark attendance.</p>
+                    </div>
+                    <noscript>
+                        <div class="alert alert-info">The camera doesn't work in this browser setup. Use the buttons in the student list to mark attendance.</div>
+                    </noscript>
+                    <div id="camera-panel">
+                        <p class="recognition-state mb-2" id="recognition-state" data-state="off">
+                            <span class="state-dot" aria-hidden="true"></span>
+                            <span>Status: <strong id="recognition-state-text">Camera off</strong></span>
+                        </p>
+                        <!-- Camera errors (AF-1): specific guidance; the roster keeps working. -->
+                        <div id="camera-error" class="alert alert-danger d-none" role="alert">
+                            <h3 class="h6 mb-1" id="camera-error-title">Camera not working</h3>
+                            <p class="mb-1" id="camera-error-message"></p>
+                            <p class="mb-0 small">You can still mark students by hand in the list.</p>
+                        </div>
+                        <div class="text-center mb-3">
+                            <div id="camera-container" class="position-relative mx-auto mb-3" style="max-width: 400px;">
+                                <video id="webcam" class="img-fluid rounded bg-body-secondary" autoplay playsinline muted aria-label="Camera preview"></video>
+                                <canvas id="canvas" class="d-none position-absolute top-0 start-0"></canvas>
+                                <div id="loading-indicator" class="position-absolute top-50 start-50 translate-middle d-none">
+                                    <div class="spinner-border text-light" role="status">
+                                        <span class="visually-hidden">Checking...</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="d-flex justify-content-center flex-wrap gap-2">
+                                <button type="button" id="start-btn" class="btn btn-primary">
+                                    <i class="bi bi-play-fill me-1" aria-hidden="true"></i> Start Camera
+                                </button>
+                                <button type="button" id="capture-btn" class="btn btn-success" disabled>
+                                    <i class="bi bi-camera me-1" aria-hidden="true"></i> Start scanning
+                                </button>
+                                <button type="button" id="stop-btn" class="btn btn-secondary" disabled>
+                                    <i class="bi bi-stop-fill me-1" aria-hidden="true"></i> Stop
+                                </button>
+                            </div>
+                        </div>
+                        <p class="small text-muted mb-0">
+                            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+                            The camera marks a student only when it is sure. If it isn't sure, it asks you to check.
+                            The camera can be fooled by a photo, so please watch while it scans. It never changes marks you made yourself.
+                        </p>
+                    </div>
+                    {% endif %}
+                    <div id="recognition-result" class="mt-3 d-none">
+                        <div id="recognition-alert" class="alert alert-success" role="status" aria-live="polite">
+                            <h3 class="h6 mb-1" id="recognition-title">Student found</h3>
+                            <p class="mb-0" id="recognition-message"></p>
+                        </div>
+                    </div>
+                    {% if face_available %}
+                    <!-- AF-4: uncertain match (M3-S3); nothing is marked until the teacher decides. -->
+                    <div id="uncertain-card" class="card border-warning mt-3 d-none" role="region" aria-labelledby="uncertain-title">
+                        <div class="card-body">
+                            <h3 class="card-title h6 mb-1" id="uncertain-title"><i class="bi bi-question-circle me-2 text-warning" aria-hidden="true"></i>Is this the right student?</h3>
+                            <p class="small text-muted mb-2">Look at the student in front of the camera and pick their name, or choose "Not them". Nothing is marked until you choose.</p>
+                            <div id="uncertain-candidates" class="d-flex flex-wrap gap-2 mb-2"></div>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="uncertain-reject">
+                                <i class="bi bi-x-lg me-1" aria-hidden="true"></i> Not them
+                            </button>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+                </div>
+            </section>
+        </div>
+    </div>
+    </div>
+{% else %}
+    <!-- Attendance Sessions List -->
+    <section class="card" aria-labelledby="sessions-heading">
+        <div class="card-header">
+            <h2 class="h5 mb-0" id="sessions-heading"><i class="bi bi-list-ul me-2" aria-hidden="true"></i>Past and current classes</h2>
+        </div>
+        <div class="card-body p-0">
+            {% if sessions_data %}
+                {% call data_table('Classes of ' ~ course.code) %}
+                    <thead>
+                        <tr>
+                            <th scope="col">Date</th>
+                            <th scope="col">Attendance</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in sessions_data %}
+                            <tr>
+                                <td>
+                                    <div>
+                                        <span class="d-block fw-semibold">{{ item.session.date.strftime('%d %b, %Y') }}</span>
+                                        <small class="text-muted">Started at {{ item.session.start_time.strftime('%H:%M') }}</small>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="progress" style="height: 8px;" aria-hidden="true">
+                                        <div class="progress-bar bg-success" style="width: {{ item.attendance_rate or 0 }}%"></div>
+                                    </div>
+                                    <small class="text-muted">{{ item.present_count }}/{{ item.total_students }} students attended ({{ item.attendance_rate|pct }})</small>
+                                </td>
+                                <td>
+                                    {% if item.session.end_time %}
+                                        <span class="badge text-bg-secondary"><i class="bi bi-flag me-1" aria-hidden="true"></i>Ended</span>
+                                    {% else %}
+                                        <span class="badge text-bg-success"><i class="bi bi-record-circle me-1" aria-hidden="true"></i>In progress</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <div class="btn-group btn-group-sm">
+                                        <a href="{{ url_for('teacher.take_attendance', session_id=item.session.id) }}" class="btn btn-outline-primary">
+                                            {% if item.session.end_time %}
+                                                <i class="bi bi-pencil-square me-1" aria-hidden="true"></i> Review
+                                            {% else %}
+                                                <i class="bi bi-camera me-1" aria-hidden="true"></i> Continue
+                                            {% endif %}
+                                        </a>
+                                        <button type="button" class="btn btn-outline-danger delete-session"
+                                                title="Delete class" aria-label="Delete class of {{ item.session.date.strftime('%d %b, %Y') }}"
+                                                data-action="{{ url_for('teacher.delete_attendance_session', session_id=item.session.id) }}"
+                                                data-date="{{ item.session.date.strftime('%d %b, %Y') }}"
+                                                data-bs-toggle="modal" data-bs-target="#deleteSessionModal">
+                                            <i class="bi bi-trash" aria-hidden="true"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                {% endcall %}
+            {% else %}
+                {{ empty_state('calendar-x', 'No classes yet', 'Start a class to take attendance for this course.',
+                               action={'target': '#newSessionModal', 'label': 'Start a class', 'icon': 'play-fill'}) }}
+            {% endif %}
+        </div>
+    </section>
+{% endif %}
+
+{% if not take_attendance %}
+<!-- Delete Session Modal -->
+{% call confirm_modal('deleteSessionModal', 'Delete this class?', 'Delete class', form_id='deleteSessionForm') %}
+    <p>Delete the class of <strong id="deleteSessionDate"></strong>?</p>
+    <p class="text-danger mb-0">This can't be undone. All attendance marks for this class will be deleted.</p>
+{% endcall %}
+{% endif %}
+
+{% if take_attendance %}
+{% if not session.end_time and students_data %}
+<!-- AF-3: bulk absent confirmation (the page script submits it as JSON) -->
+{% call confirm_modal('bulkAbsentModal', 'Mark the rest absent', 'Mark absent', form_id='bulkAbsentForm',
+                      action=url_for('teacher.bulk_mark_absent', session_id=session.id), icon='person-x') %}
+    <p>Mark the <strong id="bulkAbsentCount">{{ counts.unmarked }}</strong> student(s) who are not marked yet as absent?</p>
+    <p class="mb-0 small text-body-secondary">Students you already marked stay the same. After this, the camera won't change
+        these marks, so mark late students yourself.</p>
+{% endcall %}
+{% endif %}
+
+<!-- Attendance history modal (M2-S4) -->
+<div class="modal fade" id="historyModal" tabindex="-1" aria-labelledby="historyModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="historyModalLabel"><i class="bi bi-clock-history me-2" aria-hidden="true"></i>Change history <span id="historyStudent" class="text-muted"></span></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p id="historyStatus" class="text-muted mb-0" role="status" aria-live="polite"></p>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0 d-none" id="historyTable">
+                        <caption class="visually-hidden">Changes to this mark, oldest first</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Time</th>
+                                <th scope="col">By</th>
+                                <th scope="col">Change</th>
+                                <th scope="col">How</th>
+                                <th scope="col">Reason</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
 </div>
+
+{% if session.end_time %}
+<!-- Correction reason modal: ended sessions need a reason for every change (M2-S4) -->
+<div class="modal fade" id="reasonModal" tabindex="-1" aria-labelledby="reasonModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="reasonForm" novalidate>
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="reasonModalLabel"><i class="bi bi-pencil-square me-2" aria-hidden="true"></i>Change attendance</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-2">This class has ended. Mark <strong id="reasonStudent"></strong> as <strong id="reasonNewStatus"></strong>?</p>
+                    <label for="reasonText" class="form-label">Why are you changing this?</label>
+                    <textarea class="form-control" id="reasonText" rows="3" maxlength="500" required aria-describedby="reasonHelp reasonText-error"></textarea>
+                    <div class="form-text" id="reasonHelp"><span id="reasonCount">0</span>/500 characters. This is saved in the change history.</div>
+                    <div class="invalid-feedback" id="reasonText-error">Please enter a reason.</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save change</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endif %}
 
 <!-- New Session Modal -->
 <div class="modal fade" id="newSessionModal" tabindex="-1" aria-labelledby="newSessionModalLabel" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="newSessionModalLabel"><i class="fas fa-plus-circle me-2"></i>New Attendance Session</h5>
+                <h2 class="modal-title h5" id="newSessionModalLabel"><i class="bi bi-plus-circle me-2" aria-hidden="true"></i>Start a class</h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form method="POST" action="{{ url_for('new_attendance_session', course_id=course.id) }}">
+            <form method="POST" action="{{ url_for('teacher.new_attendance_session', course_id=course.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body">
-                    <div class="mb-3">
-                        <label for="date" class="form-label">Session Date</label>
-                        <input type="date" class="form-control" id="date" name="date" required value="{{ today }}">
-                    </div>
-                    <p class="text-muted small">
-                        <i class="fas fa-info-circle me-1"></i>
-                        Creating a new session will initialize attendance records for all enrolled students.
+                    {{ form_field('date', 'Class date', type='date', value=today, required=True) }}
+                    <p class="text-muted small mb-0">
+                        <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+                        Every student in this course will be added to the list for this class.
                     </p>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Create Session</button>
+                    <button type="submit" class="btn btn-primary" data-loading>Start class</button>
                 </div>
             </form>
         </div>
@@ -256,195 +523,20 @@
 {% endblock %}
 
 {% block scripts %}
-{% if take_attendance %}
-<script src="{{ url_for('static', filename='js/face-recognition.js') }}"></script>
+{% if not take_attendance %}
 <script>
     document.addEventListener('DOMContentLoaded', function() {
-        const video = document.getElementById('webcam');
-        const canvas = document.getElementById('canvas');
-        const startBtn = document.getElementById('start-btn');
-        const captureBtn = document.getElementById('capture-btn');
-        const stopBtn = document.getElementById('stop-btn');
-        const loadingIndicator = document.getElementById('loading-indicator');
-        const recognitionResult = document.getElementById('recognition-result');
-        const studentName = document.getElementById('student-name');
-        let streaming = false;
-        let captureInterval = null;
-        
-        // Start webcam
-        startBtn.addEventListener('click', async function() {
-            try {
-                const constraints = {
-                    video: {
-                        width: { ideal: 640 },
-                        height: { ideal: 480 },
-                        facingMode: 'user'
-                    }
-                };
-                
-                const stream = await navigator.mediaDevices.getUserMedia(constraints);
-                video.srcObject = stream;
-                streaming = true;
-                
-                // Enable capture button, disable start button
-                captureBtn.disabled = false;
-                stopBtn.disabled = false;
-                startBtn.disabled = true;
-                
-                // Set canvas size to match video
-                video.addEventListener('loadedmetadata', function() {
-                    canvas.width = video.videoWidth;
-                    canvas.height = video.videoHeight;
-                });
-            } catch (err) {
-                console.error('Error accessing webcam:', err);
-                alert('Could not access webcam. Please ensure you have webcam permissions enabled.');
-            }
-        });
-        
-        // Capture image
-        captureBtn.addEventListener('click', function() {
-            if (!streaming) return;
-            
-            // Start automatic capture every 1 second
-            if (!captureInterval) {
-                captureInterval = setInterval(captureAndRecognize, 1000);
-                captureBtn.innerHTML = '<i class="fas fa-pause me-1"></i> Pause';
-            } else {
-                clearInterval(captureInterval);
-                captureInterval = null;
-                captureBtn.innerHTML = '<i class="fas fa-play me-1"></i> Resume';
-            }
-        });
-        
-        // Stop webcam
-        stopBtn.addEventListener('click', function() {
-            if (streaming) {
-                const stream = video.srcObject;
-                const tracks = stream.getTracks();
-                
-                tracks.forEach(function(track) {
-                    track.stop();
-                });
-                
-                video.srcObject = null;
-                streaming = false;
-                
-                // Clear capture interval if active
-                if (captureInterval) {
-                    clearInterval(captureInterval);
-                    captureInterval = null;
-                }
-                
-                // Reset buttons
-                startBtn.disabled = false;
-                captureBtn.disabled = true;
-                stopBtn.disabled = true;
-                captureBtn.innerHTML = '<i class="fas fa-camera me-1"></i> Capture';
-            }
-        });
-        
-        // Capture image from webcam and send for recognition
-        function captureAndRecognize() {
-            if (!streaming) return;
-            
-            const context = canvas.getContext('2d');
-            
-            // Draw video frame to canvas
-            context.drawImage(video, 0, 0, canvas.width, canvas.height);
-            
-            // Get base64 image data
-            const imageData = canvas.toDataURL('image/jpeg');
-            
-            // Show loading indicator
-            loadingIndicator.classList.remove('d-none');
-            
-            // Send to server for face recognition
-            fetch("{{ url_for('face_recognition_attendance', session_id=session.id) }}", {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ image: imageData }),
-            })
-            .then(response => response.json())
-            .then(data => {
-                // Hide loading indicator
-                loadingIndicator.classList.add('d-none');
-                
-                if (data.success) {
-                    // Student recognized
-                    recognitionResult.classList.remove('d-none');
-                    studentName.textContent = data.student.name;
-                    
-                    // Update attendance status in table
-                    const studentRow = document.getElementById(`student-row-${data.student.id}`);
-                    if (studentRow) {
-                        const statusBadge = studentRow.querySelector('.attendance-status');
-                        statusBadge.textContent = 'Present';
-                        statusBadge.classList.remove('bg-danger', 'bg-warning');
-                        statusBadge.classList.add('bg-success');
-                    }
-                    
-                    // Pause capture for 3 seconds to show success message
-                    if (captureInterval) {
-                        clearInterval(captureInterval);
-                        setTimeout(() => {
-                            captureInterval = setInterval(captureAndRecognize, 1000);
-                            recognitionResult.classList.add('d-none');
-                        }, 3000);
-                    }
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                loadingIndicator.classList.add('d-none');
-            });
-        }
-        
-        // Manual attendance marking
-        document.querySelectorAll('.mark-btn').forEach(button => {
+        // Delete session modal: point the confirm form at the clicked session.
+        document.querySelectorAll('.delete-session').forEach(function(button) {
             button.addEventListener('click', function() {
-                const studentId = this.getAttribute('data-student-id');
-                const status = this.getAttribute('data-status');
-                const row = document.querySelector(`tr[data-student-id="${studentId}"]`);
-                const statusBadge = row.querySelector('.attendance-status');
-                
-                // Update UI first for immediate feedback
-                statusBadge.textContent = status.charAt(0).toUpperCase() + status.slice(1);
-                statusBadge.classList.remove('bg-success', 'bg-warning', 'bg-danger');
-                
-                if (status === 'present') {
-                    statusBadge.classList.add('bg-success');
-                } else if (status === 'late') {
-                    statusBadge.classList.add('bg-warning');
-                } else {
-                    statusBadge.classList.add('bg-danger');
-                }
-                
-                // Send request to server
-                fetch("{{ url_for('mark_attendance', session_id=session.id) }}", {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({ 
-                        student_id: studentId,
-                        status: status
-                    }),
-                })
-                .then(response => response.json())
-                .then(data => {
-                    if (!data.success) {
-                        console.error('Error marking attendance:', data.message);
-                    }
-                })
-                .catch(error => {
-                    console.error('Error:', error);
-                });
+                document.getElementById('deleteSessionDate').textContent = this.getAttribute('data-date');
+                document.getElementById('deleteSessionForm').action = this.getAttribute('data-action');
             });
         });
     });
 </script>
+{% endif %}
+{% if take_attendance %}
+<script src="{{ url_for('static', filename='js/attendance-session.js') }}"></script>
 {% endif %}
 {% endblock %}

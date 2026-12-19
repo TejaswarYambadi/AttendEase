@@ -1,0 +1,30 @@
+{#- Flash messages as Bootstrap toasts (M4-S1, UX-7). Every toast has a text label, not only a
+    colour. Errors use role="alert" and stay until dismissed; others are role="status" and
+    auto-hide (ui.js). Rendered server-side so messages are visible even without JS.
+-#}
+{% set _FLASH = {
+    'success': ('success', 'Success', 'check-circle-fill'),
+    'danger': ('danger', 'Error', 'x-octagon-fill'),
+    'error': ('danger', 'Error', 'x-octagon-fill'),
+    'warning': ('warning', 'Warning', 'exclamation-triangle-fill'),
+    'info': ('info', 'Info', 'info-circle-fill'),
+    'message': ('info', 'Info', 'info-circle-fill'),
+} %}
+{% macro flash_toasts() -%}
+{%- with messages = get_flashed_messages(with_categories=true) %}
+<div class="toast-container toast-stack position-fixed top-0 end-0 p-3" id="toastStack">
+    {%- for category, message in messages %}
+    {%- set f = _FLASH.get(category, _FLASH['info']) %}
+    <div class="toast toast-{{ f[0] }} fade show" {% if f[0] == 'danger' %}role="alert" aria-live="assertive" data-autohide="false"{% else %}role="status" aria-live="polite"{% endif %} aria-atomic="true">
+        <div class="d-flex align-items-start">
+            <div class="toast-body d-flex gap-2">
+                <i class="bi bi-{{ f[2] }} text-{{ f[0] }} flex-shrink-0 mt-1" aria-hidden="true"></i>
+                <div><span class="toast-label">{{ f[1] }}:</span>{{ message }}</div>
+            </div>
+            <button type="button" class="btn-close me-2 mt-2 flex-shrink-0" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+    </div>
+    {%- endfor %}
+</div>
+{%- endwith %}
+{%- endmacro %}

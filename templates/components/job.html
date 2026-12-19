@@ -1,0 +1,18 @@
+{#- Background job progress (M3-S5). static/js/jobs.js polls `status_url` and updates the bar and
+    message; when the job finishes the page goes to `done_url` (default: reload) so the server
+    renders the result. On an error the message stays and the error note is shown.
+    Usage:
+      {% from 'components/job.html' import job_progress %}
+      {{ job_progress(url_for('admin_system.job_status', job_id=job.id), job, 'Downloading models') }}
+-#}
+{% macro job_progress(status_url, job, label, done_url=None) -%}
+<div class="job-progress" data-job-url="{{ status_url }}"{% if done_url %} data-job-done-url="{{ done_url }}"{% endif %}>
+    <div class="progress mb-2" role="progressbar" aria-label="{{ label }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ job.percent }}">
+        <div class="progress-bar progress-bar-striped progress-bar-animated{% if job.state == 'error' %} bg-danger{% endif %}" style="width: {{ job.percent }}%"></div>
+    </div>
+    <p class="small mb-0" data-job-message aria-live="polite">{{ job.error if job.state == 'error' else job.message }}</p>
+    <div class="alert alert-danger small mt-2 mb-0{% if job.state != 'error' %} d-none{% endif %}" data-job-error role="alert">
+        <i class="bi bi-x-circle-fill me-1" aria-hidden="true"></i>This did not finish. Nothing half-done was kept, so you can try again.
+    </div>
+</div>
+{%- endmacro %}

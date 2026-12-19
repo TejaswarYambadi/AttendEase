@@ -1,397 +1,361 @@
-{% extends "layout.html" %}
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header, empty_state, stat_card %}
+{% from 'components/table.html' import data_table %}
 
 {% block title %}Attendance Reports{% endblock %}
 
 {% block content %}
-<div class="container py-4">
-    <nav aria-label="breadcrumb">
-        <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="{{ url_for('teacher_dashboard') }}">Dashboard</a></li>
-            <li class="breadcrumb-item"><a href="{{ url_for('course_management') }}">Courses</a></li>
-            <li class="breadcrumb-item active" aria-current="page">Reports</li>
-        </ol>
-    </nav>
+<nav aria-label="breadcrumb" class="d-print-none">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('teacher.teacher_dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('teacher.course_management') }}">Courses</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Reports</li>
+    </ol>
+</nav>
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h2 class="mb-0"><i class="fas fa-chart-bar me-2"></i>Attendance Reports</h2>
-            <p class="text-muted mb-0">{{ course.name }} ({{ course.code }})</p>
-        </div>
-        <div class="btn-group">
-            <a href="{{ url_for('course_attendance', course_id=course.id) }}" class="btn btn-outline-primary">
-                <i class="fas fa-calendar-check me-1"></i> Attendance
-            </a>
-            <a href="{{ url_for('course_students', course_id=course.id) }}" class="btn btn-outline-info">
-                <i class="fas fa-users me-1"></i> Students
-            </a>
-            <a href="{{ url_for('export_attendance_report', course_id=course.id) }}" class="btn btn-success">
-                <i class="fas fa-file-csv me-1"></i> Export CSV
-            </a>
-        </div>
+{% call page_header('Attendance Reports', subtitle=course.name ~ ' (' ~ course.code ~ ')', icon='bar-chart') %}
+    <a href="{{ url_for('teacher.course_attendance', course_id=course.id) }}" class="btn btn-outline-primary">
+        <i class="bi bi-calendar-check me-1" aria-hidden="true"></i> Attendance
+    </a>
+    <a href="{{ url_for('teacher.course_students', course_id=course.id) }}" class="btn btn-outline-secondary">
+        <i class="bi bi-people me-1" aria-hidden="true"></i> Students
+    </a>
+    <button type="button" class="btn btn-outline-secondary" id="printReport">
+        <i class="bi bi-printer me-1" aria-hidden="true"></i> Print
+    </button>
+    <a href="{{ url_for('teacher.export_attendance_report', course_id=course.id, **filter_args) }}" class="btn btn-success" id="exportReport">
+        <i class="bi bi-filetype-csv me-1" aria-hidden="true"></i> Download (CSV)
+    </a>
+{% endcall %}
+
+{#- Filters: GET, so the URL (and the export link) carries them. -#}
+<section class="card mb-4 d-print-none" aria-labelledby="filters-heading">
+    <div class="card-body">
+        <h2 class="h6 mb-3" id="filters-heading"><i class="bi bi-funnel me-1" aria-hidden="true"></i>Filters</h2>
+        <form method="GET" action="{{ url_for('teacher.course_reports', course_id=course.id) }}" class="row g-3 align-items-end" aria-labelledby="filters-heading">
+            <div class="col-md-6 col-xl-3">
+                <label for="course" class="form-label">Course</label>
+                <select class="form-select" id="course" name="course">
+                    {% for c in courses %}
+                    <option value="{{ c.id }}" {% if c.id == course.id %}selected{% endif %}>{{ c.code }} &middot; {{ c.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-sm-6 col-xl-2">
+                <label for="date_from" class="form-label">From</label>
+                <input type="date" class="form-control" id="date_from" name="date_from"
+                       value="{{ filters.date_from.isoformat() if filters.date_from else '' }}">
+            </div>
+            <div class="col-sm-6 col-xl-2">
+                <label for="date_to" class="form-label">To</label>
+                <input type="date" class="form-control" id="date_to" name="date_to"
+                       value="{{ filters.date_to.isoformat() if filters.date_to else '' }}">
+            </div>
+            <div class="col-md-6 col-xl-3">
+                <label for="status" class="form-label">Show students</label>
+                <select class="form-select" id="status" name="status">
+                    <option value="">All students</option>
+                    {% for value, label in standings %}
+                    <option value="{{ value }}" {% if value == filters.status %}selected{% endif %}>{{ label }}{% if value == 'below' %} ({{ summary.threshold }}%){% endif %}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-xl-2 d-flex gap-2">
+                <button type="submit" class="btn btn-primary flex-grow-1"><i class="bi bi-funnel me-1" aria-hidden="true"></i>Apply</button>
+                {% if filter_args %}
+                <a href="{{ url_for('teacher.course_reports', course_id=course.id) }}" class="btn btn-outline-secondary">Reset</a>
+                {% endif %}
+            </div>
+        </form>
     </div>
-    
-    <div class="row">
-        <!-- Attendance Statistics -->
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm mb-4">
-                <div class="card-header bg-dark">
-                    <h5 class="mb-0"><i class="fas fa-chart-pie me-2"></i>Attendance Overview</h5>
-                </div>
-                <div class="card-body">
-                    <canvas id="attendanceDonutChart" height="250"></canvas>
-                    
-                    <div class="mt-4">
-                        <div class="d-flex justify-content-between mb-2">
-                            <span>Total Sessions:</span>
-                            <span class="fw-bold">{{ sessions|length }}</span>
-                        </div>
-                        <div class="d-flex justify-content-between mb-2">
-                            <span>Total Students:</span>
-                            <span class="fw-bold">{{ students_data|length }}</span>
-                        </div>
-                        <div class="d-flex justify-content-between mb-2">
-                            <span>Average Attendance:</span>
-                            <span class="fw-bold">
-                                {% set total_percentage = 0 %}
-                                {% for student in students_data %}
-                                    {% set total_percentage = total_percentage + student.attendance_percentage %}
-                                {% endfor %}
-                                
-                                {% if students_data|length > 0 %}
-                                    {{ (total_percentage / students_data|length)|round(1) }}%
-                                {% else %}
-                                    0%
-                                {% endif %}
-                            </span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="card border-0 shadow-sm mb-4">
-                <div class="card-header bg-dark">
-                    <h5 class="mb-0"><i class="fas fa-calendar-alt me-2"></i>Session Timeline</h5>
-                </div>
-                <div class="card-body">
-                    {% if sessions %}
-                        <div class="timeline">
-                            {% for session in sessions[:5] %}
-                                <div class="timeline-item">
-                                    <div class="timeline-date">{{ session.date.strftime('%d %b') }}</div>
-                                    <div class="timeline-content">
-                                        <div class="d-flex justify-content-between align-items-center mb-2">
-                                            <h6 class="mb-0">Session #{{ loop.index }}</h6>
-                                            {% set present_count = namespace(value=0) %}
-                                            {% for record in session.records %}
-                                                {% if record.status == 'present' %}
-                                                    {% set present_count.value = present_count.value + 1 %}
-                                                {% endif %}
-                                            {% endfor %}
-                                            
-                                            {% set attendance_rate = 0 %}
-                                            {% if session.records|length > 0 %}
-                                                {% set attendance_rate = (present_count.value / session.records|length * 100)|round(1) %}
-                                            {% endif %}
-                                            
-                                            <span class="badge {% if attendance_rate > 75 %}bg-success{% elif attendance_rate > 50 %}bg-warning{% else %}bg-danger{% endif %}">
-                                                {{ attendance_rate }}%
-                                            </span>
-                                        </div>
-                                        <div class="progress" style="height: 6px;">
-                                            <div class="progress-bar bg-primary" role="progressbar" 
-                                                 style="width: {{ attendance_rate }}%"></div>
-                                        </div>
-                                    </div>
-                                </div>
-                            {% endfor %}
-                            
-                            {% if sessions|length > 5 %}
-                                <div class="timeline-item">
-                                    <div class="timeline-date">...</div>
-                                    <div class="timeline-content text-center">
-                                        <small class="text-muted">{{ sessions|length - 5 }} more sessions</small>
-                                    </div>
-                                </div>
-                            {% endif %}
-                        </div>
-                    {% else %}
-                        <div class="text-center p-3">
-                            <p class="text-muted mb-0">No attendance sessions recorded yet.</p>
-                        </div>
-                    {% endif %}
-                </div>
-            </div>
+</section>
+
+<p class="small text-muted mb-3" id="report-scope">
+    {%- if filters.date_from or filters.date_to %}
+    Classes from {{ filters.date_from.strftime('%d %b %Y') if filters.date_from else 'the first class' }}
+    to {{ filters.date_to.strftime('%d %b %Y') if filters.date_to else 'the latest class' }}.
+    {%- else %}
+    All classes.
+    {%- endif %}
+    {% if filters.status %}Students: {{ dict(standings)[filters.status]|lower }}.{% endif %}
+    Each student is counted from the day they joined the course.{% if late_counts %} Late counts as present.{% else %} Late does not count as present.{% endif %}
+</p>
+
+{#- Summary row -#}
+<h2 class="visually-hidden">Summary</h2>
+<div class="row g-3 mb-4 report-summary">
+    <div class="col-6 col-lg-3">{{ stat_card('Classes', summary.sessions, icon='calendar3', tone='primary', value_id='summary-sessions') }}</div>
+    <div class="col-6 col-lg-3">{{ stat_card('Course attendance', course_rate|pct, icon='graph-up', tone='success', hint='All classes together', value_id='course-rate') }}</div>
+    <div class="col-6 col-lg-3">{{ stat_card('Average per student', summary.average|pct, icon='people', tone='info', hint=summary.students ~ ' student' ~ ('' if summary.students == 1 else 's') ~ ' listed', value_id='summary-average') }}</div>
+    <div class="col-6 col-lg-3">{{ stat_card('Below ' ~ summary.threshold ~ '%', summary.below, icon='exclamation-triangle', tone='danger' if summary.below else 'secondary', hint='Minimum attendance', value_id='summary-below') }}</div>
+</div>
+
+{#- Per-student table -#}
+<section class="card mb-4" aria-labelledby="report-heading">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h5 mb-0" id="report-heading"><i class="bi bi-list-ul me-2" aria-hidden="true"></i>Students</h2>
+        {% if students_data %}
+        <div class="input-group input-group-sm d-print-none" style="max-width: 240px;">
+            <span class="input-group-text" aria-hidden="true"><i class="bi bi-search" aria-hidden="true"></i></span>
+            <input type="search" id="reportSearch" class="form-control" placeholder="Find a student" aria-label="Find a student in this table">
         </div>
-        
-        <!-- Student Attendance Report -->
-        <div class="col-md-8">
-            <div class="card border-0 shadow-sm">
-                <div class="card-header bg-dark">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <h5 class="mb-0"><i class="fas fa-list me-2"></i>Detailed Student Report</h5>
-                        <div class="input-group input-group-sm" style="max-width: 200px;">
-                            <span class="input-group-text"><i class="fas fa-search"></i></span>
-                            <input type="text" id="reportSearch" class="form-control" placeholder="Search...">
-                        </div>
-                    </div>
-                </div>
-                <div class="card-body p-0">
-                    {% if students_data %}
-                        <div class="table-responsive">
-                            <table class="table table-hover align-middle" id="reportTable">
-                                <thead>
-                                    <tr>
-                                        <th>Student</th>
-                                        <th>Present</th>
-                                        <th>Absent</th>
-                                        <th>Late</th>
-                                        <th>Attendance %</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for student in students_data %}
-                                        <tr>
-                                            <td>
-                                                <div class="d-flex align-items-center">
-                                                    <div class="student-avatar bg-secondary rounded-circle d-flex align-items-center justify-content-center me-2" style="width: 40px; height: 40px;">
-                                                        <i class="fas fa-user text-light"></i>
-                                                    </div>
-                                                    <div>
-                                                        <h6 class="mb-0">{{ student.student.username }}</h6>
-                                                        <small class="text-muted">{{ student.student.email }}</small>
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td>
-                                                <span class="badge bg-success rounded-pill">{{ student.present_count }}</span>
-                                            </td>
-                                            <td>
-                                                <span class="badge bg-danger rounded-pill">{{ student.absent_count }}</span>
-                                            </td>
-                                            <td>
-                                                <span class="badge bg-warning rounded-pill">{{ student.late_count }}</span>
-                                            </td>
-                                            <td>
-                                                <div class="d-flex align-items-center">
-                                                    <div class="progress flex-grow-1 me-2" style="height: 8px;">
-                                                        {% if student.attendance_percentage > 75 %}
-                                                            <div class="progress-bar bg-success" role="progressbar" style="width: {{ student.attendance_percentage }}%"></div>
-                                                        {% elif student.attendance_percentage > 50 %}
-                                                            <div class="progress-bar bg-warning" role="progressbar" style="width: {{ student.attendance_percentage }}%"></div>
-                                                        {% else %}
-                                                            <div class="progress-bar bg-danger" role="progressbar" style="width: {{ student.attendance_percentage }}%"></div>
-                                                        {% endif %}
-                                                    </div>
-                                                    <span class="badge {% if student.attendance_percentage > 75 %}bg-success{% elif student.attendance_percentage > 50 %}bg-warning{% else %}bg-danger{% endif %}">
-                                                        {{ student.attendance_percentage }}%
-                                                    </span>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    {% else %}
-                        <div class="text-center p-5">
-                            <div class="mb-3">
-                                <i class="fas fa-user-graduate text-muted fa-4x"></i>
-                            </div>
-                            <h4>No students enrolled</h4>
-                            <p class="text-muted">Students need to enroll in this course to appear here.</p>
-                        </div>
-                    {% endif %}
+        {% endif %}
+    </div>
+    <div class="card-body p-0">
+        {% if students_data %}
+            {% call data_table('Attendance per student in ' ~ course.code ~ '. Click a column title to sort.', id='reportTable', classes='table-sortable') %}
+                <thead>
+                    <tr>
+                        <th scope="col" aria-sort="none"><button type="button" class="btn btn-link p-0 fw-semibold text-reset text-decoration-none" data-sort="text">Student <i class="bi bi-arrow-down-up small" aria-hidden="true"></i></button></th>
+                        <th scope="col" class="text-end" aria-sort="none"><button type="button" class="btn btn-link p-0 fw-semibold text-reset text-decoration-none" data-sort="number">Present <i class="bi bi-arrow-down-up small" aria-hidden="true"></i></button></th>
+                        <th scope="col" class="text-end" aria-sort="none"><button type="button" class="btn btn-link p-0 fw-semibold text-reset text-decoration-none" data-sort="number">Late <i class="bi bi-arrow-down-up small" aria-hidden="true"></i></button></th>
+                        <th scope="col" class="text-end" aria-sort="none"><button type="button" class="btn btn-link p-0 fw-semibold text-reset text-decoration-none" data-sort="number">Absent <i class="bi bi-arrow-down-up small" aria-hidden="true"></i></button></th>
+                        <th scope="col" class="text-end" aria-sort="none"><button type="button" class="btn btn-link p-0 fw-semibold text-reset text-decoration-none" data-sort="number">Classes <i class="bi bi-arrow-down-up small" aria-hidden="true"></i></button></th>
+                        <th scope="col" aria-sort="descending"><button type="button" class="btn btn-link p-0 fw-semibold text-reset text-decoration-none" data-sort="number">Attendance % <i class="bi bi-arrow-down-up small" aria-hidden="true"></i></button></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for student in students_data %}
+                        {% set pct_value = student.attendance_percentage %}
+                        <tr data-search="{{ (student.student.display_name ~ ' ' ~ student.student.email)|lower }}">
+                            <th scope="row" class="fw-normal" data-sort-value="{{ student.student.display_name|lower }}">
+                                <span class="d-block fw-semibold">{{ student.student.display_name }}</span>
+                                <small class="text-muted">{{ student.student.email }}</small>
+                            </th>
+                            <td class="text-end" data-sort-value="{{ student.present_count }}">{{ student.present_count }}</td>
+                            <td class="text-end" data-sort-value="{{ student.late_count }}">{{ student.late_count }}</td>
+                            <td class="text-end" data-sort-value="{{ student.absent_count }}">{{ student.absent_count }}</td>
+                            <td class="text-end" data-sort-value="{{ student.total_sessions }}">{{ student.total_sessions }}</td>
+                            <td data-sort-value="{{ pct_value if pct_value is not none else -1 }}">
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="progress flex-grow-1" style="height: 8px; min-width: 60px;" aria-hidden="true">
+                                        <div class="progress-bar {{ pct_class(pct_value) }}" style="width: {{ pct_value or 0 }}%"></div>
+                                    </div>
+                                    <span class="fw-semibold text-nowrap">{{ pct_value|pct }}</span>
+                                    {% if student.standing == 'below' %}<span class="badge text-bg-danger">Below</span>{% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            {% endcall %}
+            <p class="small text-muted px-3 py-2 mb-0 d-none" id="reportSearchEmpty" role="status">No students found.</p>
+        {% elif filters.status %}
+            {{ empty_state('funnel', 'No students match these filters', action={'href': url_for('teacher.course_reports', course_id=course.id), 'label': 'Reset filters', 'icon': 'x-lg'}, compact=True, heading_level=3) }}
+        {% else %}
+            {{ empty_state('mortarboard', 'No students yet', 'Students will appear here after they join this course.', compact=True, heading_level=3) }}
+        {% endif %}
+    </div>
+</section>
+
+{#- Per-session table -#}
+<section class="card mb-4" aria-labelledby="sessions-heading">
+    <div class="card-header">
+        <h2 class="h5 mb-0" id="sessions-heading"><i class="bi bi-calendar3 me-2" aria-hidden="true"></i>Classes</h2>
+    </div>
+    <div class="card-body p-0">
+        {% if sessions %}
+            {% call data_table('Attendance per class in ' ~ course.code ~ ', oldest first', id='sessionTable') %}
+                <thead>
+                    <tr>
+                        <th scope="col">Date</th>
+                        <th scope="col">Time</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" class="text-end">Came</th>
+                        <th scope="col" class="text-end">Expected</th>
+                        <th scope="col">Attendance</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for session in sessions %}
+                        {% set rate_info = session_rates.get(session.id, {}) %}
+                        {% set rate = rate_info.get('rate') %}
+                        <tr>
+                            <th scope="row" class="fw-normal text-nowrap">{{ session.date.strftime('%a, %d %b %Y') }}</th>
+                            <td class="text-nowrap">{{ session.start_time.strftime('%H:%M') if session.start_time else '' }}{% if session.end_time %}&ndash;{{ session.end_time.strftime('%H:%M') }}{% endif %}</td>
+                            <td>{% if session.end_time %}<span class="badge text-bg-secondary">Ended</span>{% else %}<span class="badge text-bg-success">Open</span>{% endif %}</td>
+                            <td class="text-end">{{ rate_info.get('attended', 0) }}</td>
+                            <td class="text-end">{{ rate_info.get('eligible', 0) }}</td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="progress flex-grow-1" style="height: 6px; min-width: 60px;" aria-hidden="true">
+                                        <div class="progress-bar {{ pct_class(rate) }}" style="width: {{ rate or 0 }}%"></div>
+                                    </div>
+                                    <span class="fw-semibold text-nowrap">{{ rate|pct }}</span>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            {% endcall %}
+        {% elif filters.date_from or filters.date_to %}
+            {{ empty_state('calendar-x', 'No classes in these dates', action={'href': url_for('teacher.course_reports', course_id=course.id), 'label': 'Show all dates', 'icon': 'x-lg'}, compact=True, heading_level=3) }}
+        {% else %}
+            {{ empty_state('calendar-x', 'No classes yet', 'Attendance will show here after your first class.',
+                           action={'href': url_for('teacher.course_attendance', course_id=course.id), 'label': 'Start a class', 'icon': 'play-fill'},
+                           compact=True, heading_level=3) }}
+        {% endif %}
+    </div>
+</section>
+
+{#- Charts (screen only; the tables above carry the same figures) -#}
+{% if students_data or sessions %}
+<div class="row g-4 d-print-none">
+    <div class="col-lg-4">
+        <section class="card h-100" aria-labelledby="overview-heading">
+            <div class="card-header">
+                <h2 class="h5 mb-0" id="overview-heading"><i class="bi bi-pie-chart me-2" aria-hidden="true"></i>Students by attendance</h2>
+            </div>
+            <div class="card-body">
+                <div style="height: 250px;">
+                    <canvas id="attendanceDonutChart" role="img" aria-label="Students with high, medium and low attendance. The Students table shows the same numbers."></canvas>
                 </div>
             </div>
-            
-            <!-- Attendance Trend Chart -->
-            <div class="card border-0 shadow-sm mt-4">
-                <div class="card-header bg-dark">
-                    <h5 class="mb-0"><i class="fas fa-chart-line me-2"></i>Attendance Trend</h5>
-                </div>
-                <div class="card-body">
-                    <canvas id="attendanceTrendChart" height="250"></canvas>
+        </section>
+    </div>
+    <div class="col-lg-8">
+        <section class="card h-100" aria-labelledby="trend-heading">
+            <div class="card-header">
+                <h2 class="h5 mb-0" id="trend-heading"><i class="bi bi-graph-up me-2" aria-hidden="true"></i>Attendance trend</h2>
+            </div>
+            <div class="card-body">
+                <div style="height: 250px;">
+                    <canvas id="attendanceTrendChart" role="img" aria-label="Attendance for each class over time. The Classes table shows the same numbers."></canvas>
                 </div>
             </div>
-        </div>
+        </section>
     </div>
 </div>
-{% endblock %}
-
-{% block head %}
-<style>
-.timeline {
-    position: relative;
-    padding-left: 50px;
-}
-.timeline::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 20px;
-    width: 2px;
-    height: 100%;
-    background-color: var(--bs-primary);
-}
-.timeline-item {
-    position: relative;
-    margin-bottom: 20px;
-}
-.timeline-date {
-    position: absolute;
-    left: -50px;
-    top: 0;
-    width: 40px;
-    height: 40px;
-    background-color: var(--bs-primary);
-    color: white;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: bold;
-    font-size: 0.8rem;
-    z-index: 1;
-}
-.timeline-content {
-    padding: 12px;
-    background-color: var(--bs-dark);
-    border-radius: 8px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-}
-</style>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
 <script>
     document.addEventListener('DOMContentLoaded', function() {
-        // Search functionality for report table
-        const reportSearch = document.getElementById('reportSearch');
+        const printBtn = document.getElementById('printReport');
+        if (printBtn) {
+            printBtn.addEventListener('click', function() { window.print(); });
+        }
+
         const reportTable = document.getElementById('reportTable');
-        
+
+        // Client-side filter of the student table by name or email.
+        const reportSearch = document.getElementById('reportSearch');
+        const searchEmpty = document.getElementById('reportSearchEmpty');
         if (reportSearch && reportTable) {
             reportSearch.addEventListener('input', function() {
-                const searchValue = this.value.toLowerCase();
-                const rows = reportTable.querySelectorAll('tbody tr');
-                
-                rows.forEach(function(row) {
-                    const studentName = row.querySelector('h6').textContent.toLowerCase();
-                    const studentEmail = row.querySelector('small').textContent.toLowerCase();
-                    
-                    if (studentName.includes(searchValue) || studentEmail.includes(searchValue)) {
-                        row.style.display = '';
-                    } else {
-                        row.style.display = 'none';
-                    }
+                const term = this.value.trim().toLowerCase();
+                let shown = 0;
+                reportTable.querySelectorAll('tbody tr').forEach(function(row) {
+                    const match = !term || (row.getAttribute('data-search') || '').includes(term);
+                    row.hidden = !match;
+                    if (match) { shown++; }
+                });
+                if (searchEmpty) { searchEmpty.classList.toggle('d-none', shown > 0); }
+            });
+        }
+
+        // Sortable columns: header buttons toggle ascending/descending; aria-sort tells screen readers.
+        if (reportTable) {
+            const headers = Array.from(reportTable.querySelectorAll('thead th'));
+            headers.forEach(function(th, index) {
+                const btn = th.querySelector('button[data-sort]');
+                if (!btn) { return; }
+                btn.addEventListener('click', function() {
+                    const numeric = btn.getAttribute('data-sort') === 'number';
+                    const current = th.getAttribute('aria-sort');
+                    const direction = current === 'ascending' ? 'descending' : 'ascending';
+                    headers.forEach(function(other) { other.setAttribute('aria-sort', 'none'); });
+                    th.setAttribute('aria-sort', direction);
+                    const tbody = reportTable.tBodies[0];
+                    const rows = Array.from(tbody.rows);
+                    rows.sort(function(a, b) {
+                        const av = a.cells[index].getAttribute('data-sort-value') || '';
+                        const bv = b.cells[index].getAttribute('data-sort-value') || '';
+                        let cmp = numeric ? (parseFloat(av) - parseFloat(bv)) : av.localeCompare(bv);
+                        return direction === 'ascending' ? cmp : -cmp;
+                    });
+                    rows.forEach(function(row) { tbody.appendChild(row); });
                 });
             });
         }
-        
-        // Attendance Donut Chart
-        const donutCtx = document.getElementById('attendanceDonutChart');
-        if (donutCtx) {
-            // Categorize attendance into high, medium, low
-            const students = {{ students_data|length }};
-            let highCount = 0;
-            let mediumCount = 0;
-            let lowCount = 0;
-            
-            {% for student in students_data %}
-                {% if student.attendance_percentage > 75 %}
-                    highCount++;
-                {% elif student.attendance_percentage > 50 %}
-                    mediumCount++;
-                {% else %}
-                    lowCount++;
-                {% endif %}
-            {% endfor %}
-            
-            const attendanceDonutChart = new Chart(donutCtx, {
-                type: 'doughnut',
-                data: {
-                    labels: ['High (>75%)', 'Medium (50-75%)', 'Low (<50%)'],
-                    datasets: [{
-                        data: [highCount, mediumCount, lowCount],
-                        backgroundColor: ['#198754', '#ffc107', '#dc3545'],
-                        borderWidth: 0
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: {
-                            position: 'bottom'
-                        }
-                    },
-                    cutout: '70%'
-                }
-            });
+
+        if (!document.getElementById('attendanceDonutChart')) { return; }
+        if (typeof Chart === 'undefined') {
+            console.error('Charts could not be drawn (Chart.js not loaded).');
+            return;
         }
-        
-        // Attendance Trend Chart
-        const trendCtx = document.getElementById('attendanceTrendChart');
-        if (trendCtx) {
-            // Get session dates and attendance rates
-            const sessionDates = [];
-            const attendanceRates = [];
-            
-            {% for session in sessions %}
-                {% set present_count = namespace(value=0) %}
-                {% for record in session.records %}
-                    {% if record.status == 'present' %}
-                        {% set present_count.value = present_count.value + 1 %}
-                    {% endif %}
-                {% endfor %}
-                
-                {% set attendance_rate = 0 %}
-                {% if session.records|length > 0 %}
-                    {% set attendance_rate = (present_count.value / session.records|length * 100)|round(1) %}
-                {% endif %}
-                
-                sessionDates.push('{{ session.date.strftime("%d %b") }}');
-                attendanceRates.push({{ attendance_rate }});
-            {% endfor %}
-            
-            const attendanceTrendChart = new Chart(trendCtx, {
-                type: 'line',
-                data: {
-                    labels: sessionDates,
-                    datasets: [{
-                        label: 'Attendance Rate (%)',
-                        data: attendanceRates,
-                        borderColor: '#0d6efd',
-                        backgroundColor: 'rgba(13, 110, 253, 0.1)',
-                        borderWidth: 2,
-                        pointBackgroundColor: '#0d6efd',
-                        pointRadius: 4,
-                        pointHoverRadius: 6,
-                        fill: true,
-                        tension: 0.3
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            max: 100,
-                            ticks: {
-                                callback: function(value) {
-                                    return value + '%';
-                                }
-                            }
-                        }
-                    },
-                    plugins: {
-                        legend: {
-                            display: false
-                        }
+        const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const colors = {
+            primary: AttendEase.cssVar('--bs-primary') || '#4f46e5',
+            success: AttendEase.cssVar('--bs-success') || '#15803d',
+            warning: AttendEase.cssVar('--bs-warning') || '#f59e0b',
+            danger: AttendEase.cssVar('--bs-danger') || '#b91c1c'
+        };
+
+        // Students by band (same bands as the % colours).
+        const bands = [
+            {%- for student in students_data %}{{ pct_band(student.attendance_percentage)|tojson }}{{ ',' if not loop.last }}{% endfor -%}
+        ];
+        const count = function(name) { return bands.filter(function(b) { return b === name; }).length; };
+        {% set threshold = summary.threshold %}
+        new Chart(document.getElementById('attendanceDonutChart'), {
+            type: 'doughnut',
+            data: {
+                labels: ['High (\u2265{{ threshold }}%)', 'Medium (50-{{ threshold }}%)', 'Low (<50%)'],
+                datasets: [{
+                    data: [count('high'), count('medium'), count('low')],
+                    backgroundColor: [colors.success, colors.warning, colors.danger],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: reduceMotion ? false : undefined,
+                plugins: { legend: { position: 'bottom' } },
+                cutout: '70%'
+            }
+        });
+
+        // Attendance rate per session.
+        const sessionDates = [
+            {%- for session in sessions %}{{ session.date.strftime('%d %b')|tojson }}{{ ',' if not loop.last }}{% endfor -%}
+        ];
+        const attendanceRates = [
+            {%- for session in sessions %}{{ session_rates.get(session.id, {}).get('rate')|tojson }}{{ ',' if not loop.last }}{% endfor -%}
+        ];
+        new Chart(document.getElementById('attendanceTrendChart'), {
+            type: 'line',
+            data: {
+                labels: sessionDates,
+                datasets: [{
+                    label: 'Attendance (%)',
+                    data: attendanceRates,
+                    borderColor: colors.primary,
+                    backgroundColor: colors.primary + '1a',
+                    borderWidth: 2,
+                    pointBackgroundColor: colors.primary,
+                    pointRadius: 4,
+                    pointHoverRadius: 6,
+                    fill: true,
+                    tension: 0.3
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: reduceMotion ? false : undefined,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 100,
+                        ticks: { callback: function(value) { return value + '%'; } }
                     }
-                }
-            });
-        }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
     });
 </script>
 {% endblock %}

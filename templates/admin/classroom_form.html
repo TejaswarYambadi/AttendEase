@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header %}
+{% from 'components/forms.html' import form_field %}
+
+{% block title %}{% if room %}Edit Classroom{% else %}New Classroom{% endif %}{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('admin.dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('admin.classrooms') }}">Classrooms</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{% if room %}Edit Classroom{% else %}New Classroom{% endif %}</li>
+    </ol>
+</nav>
+
+{{ page_header('Edit Classroom' if room else 'New Classroom', icon='door-open') }}
+
+<div class="row">
+    <div class="col-lg-7">
+        <div class="card">
+            <form method="POST" action="{{ url_for('admin.classroom_edit', room_id=room.id) if room else url_for('admin.classroom_new') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="card-body">
+                    {{ form_field('name', 'Name', value=form.name, required=True, maxlength=50, placeholder='e.g. B-204') }}
+                    {{ form_field('building', 'Building', value=form.building, optional_hint=True, maxlength=100) }}
+                    {{ form_field('capacity', 'Capacity', type='number', value=form.capacity, optional_hint=True, min=1, max=10000, step=1) }}
+                </div>
+                <div class="card-footer d-flex justify-content-end gap-2">
+                    <a href="{{ url_for('admin.classrooms') }}" class="btn btn-secondary">Cancel</a>
+                    <button type="submit" class="btn btn-primary" data-loading>{% if room %}Save Changes{% else %}Create Classroom{% endif %}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

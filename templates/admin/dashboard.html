@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header, stat_card, empty_state %}
+{% from 'components/table.html' import data_table %}
+
+{% block title %}Admin Dashboard{% endblock %}
+
+{% block content %}
+{% call page_header('Admin Dashboard', subtitle='Your school at a glance', icon='shield-lock') %}
+    <a href="{{ url_for('admin.user_new') }}" class="btn btn-primary">
+        <i class="bi bi-person-plus me-1" aria-hidden="true"></i> New user
+    </a>
+{% endcall %}
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">{{ stat_card('Users', stats.total_users, icon='people', tone='primary', value_id='stat-users') }}</div>
+    <div class="col-sm-6 col-xl-3">{{ stat_card('Courses', stats.courses, icon='book', tone='info', value_id='stat-courses') }}</div>
+    <div class="col-sm-6 col-xl-3">
+        {{ stat_card('Classes today', stats.sessions_today, icon='calendar-check', tone='success',
+                     hint=(stats.open_today ~ ' in progress') if stats.sessions_today else None, value_id='stat-sessions-today') }}
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        {% if stats.attendance_pct is not none %}
+            {{ stat_card('Attendance (last ' ~ stats.window_days ~ ' days)', stats.attendance_pct|pct, icon='graph-up', tone='warning',
+                         hint='present, out of ' ~ stats.attendance_records ~ ' attendance marks', value_id='stat-attendance') }}
+        {% else %}
+            {{ stat_card('Attendance (last ' ~ stats.window_days ~ ' days)', '—', icon='graph-up', tone='secondary',
+                         hint='No attendance recorded yet', value_id='stat-attendance') }}
+        {% endif %}
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <!-- Users by role -->
+        <section class="card mb-4" aria-labelledby="roles-heading">
+            <div class="card-header">
+                <h2 class="h5 mb-0" id="roles-heading"><i class="bi bi-people me-2" aria-hidden="true"></i>Users by role</h2>
+            </div>
+            <div class="card-body p-0">
+                {% if stats.total_users %}
+                {% call data_table('Active and inactive users per role', sticky=False) %}
+                    <thead>
+                        <tr>
+                            <th scope="col">Role</th>
+                            <th scope="col" class="text-end">Active</th>
+                            <th scope="col" class="text-end">Inactive</th>
+                            <th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for role in roles %}
+                        <tr>
+                            <td>{{ role|capitalize }}</td>
+                            <td class="text-end">{{ counts[role].active }}</td>
+                            <td class="text-end">{{ counts[role].inactive }}</td>
+                            <td class="text-end">
+                                <a href="{{ url_for('admin.users', role=role) }}" class="btn btn-sm btn-outline-secondary" aria-label="View {{ role }} users">View</a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                {% endcall %}
+                {% else %}
+                    {{ empty_state('people', 'No users yet', action={'href': url_for('admin.user_new'), 'label': 'Create user', 'icon': 'person-plus'}, compact=True, heading_level=3) }}
+                {% endif %}
+            </div>
+        </section>
+
+        <!-- Low attendance: who needs attention -->
+        <section class="card mb-4" aria-labelledby="risk-heading">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h2 class="h5 mb-0" id="risk-heading"><i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>Low attendance (below {{ threshold }}%)</h2>
+                {% if has_endpoint('admin.settings') %}<a href="{{ url_for('admin.settings') }}" class="btn btn-sm btn-outline-secondary">Attendance settings</a>{% endif %}
+            </div>
+            <div class="card-body p-0">
+                {% if at_risk %}
+                {% call data_table('Students below the minimum attendance, lowest first', id='admin-at-risk', sticky=False) %}
+                    <thead>
+                        <tr>
+                            <th scope="col">Student</th>
+                            <th scope="col">Course</th>
+                            <th scope="col" class="text-end">Attendance</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in at_risk %}
+                        <tr>
+                            <td>{{ row.student.display_name }}</td>
+                            <td><span class="badge text-bg-secondary">{{ row.course.code }}</span> {{ row.course.name }}</td>
+                            <td class="text-end"><span class="badge {{ pct_class(row.percentage) }}">{{ row.percentage|pct }}</span></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                {% endcall %}
+                {% if at_risk|length >= at_risk_limit %}<p class="small text-muted px-3 py-2 mb-0">Lowest {{ at_risk_limit }} shown.</p>{% endif %}
+                {% else %}
+                    {{ empty_state('emoji-smile', 'No student is below the minimum attendance', compact=True, heading_level=3) }}
+                {% endif %}
+            </div>
+        </section>
+
+        <!-- Recent audit events (M2-S4) -->
+        <section class="card" aria-labelledby="audit-heading">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h2 class="h5 mb-0" id="audit-heading"><i class="bi bi-card-checklist me-2" aria-hidden="true"></i>Recent activity</h2>
+                {% if has_endpoint('admin.audit_log') %}<a href="{{ url_for('admin.audit_log') }}" class="btn btn-sm btn-outline-secondary">Activity log</a>{% endif %}
+            </div>
+            <div class="card-body p-0">
+                {% if audit_rows %}
+                {% call data_table('The ' ~ audit_rows|length ~ ' most recent activities, newest first', id='recent-audit', sticky=False) %}
+                    <thead>
+                        <tr>
+                            <th scope="col">Time</th>
+                            <th scope="col">Who</th>
+                            <th scope="col">What</th>
+                            <th scope="col">On</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in audit_rows %}
+                        <tr>
+                            <td class="text-nowrap small">{{ row.created_at|local_time('short') }}</td>
+                            <td>{% if row.actor %}{{ row.actor }}{% elif row.entry.actor_id %}#{{ row.entry.actor_id }}{% else %}<span class="text-muted">system</span>{% endif %}</td>
+                            <td><code>{{ row.entry.action }}</code></td>
+                            <td class="small">{% if row.entry.target_type %}{{ row.entry.target_type }}{% if row.entry.target_id %} #{{ row.entry.target_id }}{% endif %}{% else %}<span class="text-muted">-</span>{% endif %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                {% endcall %}
+                {% else %}
+                    {{ empty_state('card-checklist', 'No activity yet', compact=True, heading_level=3) }}
+                {% endif %}
+            </div>
+        </section>
+    </div>
+
+    <div class="col-lg-5">
+        <!-- Current term (M2-S3) -->
+        <section class="card mb-4" aria-labelledby="term-heading">
+            <div class="card-header">
+                <h2 class="h5 mb-0" id="term-heading"><i class="bi bi-calendar3 me-2" aria-hidden="true"></i>Current term</h2>
+            </div>
+            <div class="card-body" id="current-term">
+                {% if current_term %}
+                    <p class="fw-semibold mb-1">{{ current_term.label }}</p>
+                    <p class="small text-muted mb-0">{{ current_term.start_date.strftime('%d %b %Y') }} &ndash; {{ current_term.end_date.strftime('%d %b %Y') }}</p>
+                {% else %}
+                    <p class="mb-2">No term is set as the current term.</p>
+                    {% if has_endpoint('admin.academic') %}<a href="{{ url_for('admin.academic') }}" class="btn btn-sm btn-outline-primary">Set the current term</a>{% endif %}
+                {% endif %}
+            </div>
+        </section>
+
+        <!-- Face subsystem (M3): status only, never an accuracy claim -->
+        <section class="card mb-4" aria-labelledby="face-heading" id="face-panel">
+            <div class="card-header">
+                <h2 class="h5 mb-0" id="face-heading"><i class="bi bi-person-bounding-box me-2" aria-hidden="true"></i>Face recognition</h2>
+            </div>
+            <div class="card-body">
+                <p class="mb-2">
+                    {% if face_panel.available %}
+                        <span class="badge text-bg-success"><i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>Available</span>
+                    {% else %}
+                        <span class="badge text-bg-secondary"><i class="bi bi-dash-circle me-1" aria-hidden="true"></i>Not available</span>
+                    {% endif %}
+                </p>
+                {% if not face_panel.available %}<p class="small text-muted">{{ face_panel.message }} Teachers can always mark attendance by hand.</p>{% endif %}
+                <dl class="row small mb-0">
+                    <dt class="col-7 fw-normal text-muted">Face recognition files</dt>
+                    <dd class="col-5 text-end mb-1">
+                        {% set ok_models = face_panel.models.values()|select('equalto', 'ok')|list|length %}
+                        {% if face_panel.models %}{{ ok_models }} of {{ face_panel.models|length }} ready{% else %}Unknown{% endif %}
+                    </dd>
+                    <dt class="col-7 fw-normal text-muted">Students with face data</dt>
+                    <dd class="col-5 text-end mb-1" id="face-enrolled-count">{{ face_panel.enrolled_users if face_panel.enrolled_users is not none else '—' }}</dd>
+                    <dt class="col-7 fw-normal text-muted">Students who agreed</dt>
+                    <dd class="col-5 text-end mb-1">{{ face_panel.active_consents if face_panel.active_consents is not none else '—' }}</dd>
+                    <dt class="col-7 fw-normal text-muted">Tested on your photos</dt>
+                    <dd class="col-5 text-end mb-0" id="face-eval-status">{{ 'Yes' if face_panel.evaluated else 'Not yet' }}</dd>
+                </dl>
+                <p class="small text-muted mt-2 mb-0">
+                    We make no claim about how accurate face matching is{% if not face_panel.evaluated %}, at least until it is tested on your own students' photos{% endif %}. The camera can be fooled by a photo, so teachers should watch.
+                    {% if has_endpoint('admin.face_eval') %}<a href="{{ url_for('admin.face_eval') }}">Face evaluation</a>{% endif %}
+                    {% if has_endpoint('admin.system') %}<a href="{{ url_for('admin.system') }}" class="ms-1">System</a>{% endif %}
+                </p>
+            </div>
+        </section>
+
+        <!-- Management pages -->
+        <nav class="card" aria-labelledby="manage-heading">
+            <div class="card-header">
+                <h2 class="h5 mb-0" id="manage-heading"><i class="bi bi-grid me-2" aria-hidden="true"></i>Manage</h2>
+            </div>
+            <div class="list-group list-group-flush">
+                {% for endpoint, label, icon in manage_links %}
+                <a href="{{ url_for(endpoint) }}" class="list-group-item list-group-item-action d-flex align-items-center">
+                    <i class="bi bi-{{ icon }} me-2" aria-hidden="true"></i>{{ label }}
+                    <i class="bi bi-chevron-right ms-auto" aria-hidden="true"></i>
+                </a>
+                {% endfor %}
+            </div>
+        </nav>
+    </div>
+</div>
+{% endblock %}

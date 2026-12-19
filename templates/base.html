@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+{#- Application shell (M4-S1): sidebar navigation per role (offcanvas below 992 px), top bar with
+    page title, notifications and user menu, skip link, single <main id="main"> landmark.
+    Signed-out visitors (e.g. on error pages) get a slim public header instead of the shell.
+    Child blocks: title, page_title (top bar; defaults to title), head, content, scripts. -#}
+{%- from 'components/flash.html' import flash_toasts -%}
+<html lang="en" data-bs-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="color-scheme" content="light dark">
+    <title>AttendEase - {% block title %}Attendance{% endblock %}</title>
+    <script src="{{ url_for('static', filename='js/theme-init.js') }}"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-5.3.9/css/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons-1.13.2/bootstrap-icons.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <a class="skip-link visually-hidden-focusable" href="#main">Skip to main content</a>
+
+{%- if current_user.is_authenticated %}
+    {#- Navigation per role: (endpoint, label, icon, active?) -#}
+    {%- set ep = request.endpoint or '' -%}
+    {%- if current_user.role == 'admin' %}
+        {%- set nav_title = 'Administration' -%}
+        {%- set nav_items = [
+            ('admin.dashboard', 'Dashboard', 'speedometer2', ep in ('admin.dashboard', 'admin.admin_home')),
+            ('admin.users', 'Users', 'person-gear', ep.startswith('admin.user')),
+            ('admin.courses', 'Courses', 'book', ep.startswith('admin.course')),
+            ('admin.academic', 'School years', 'calendar3', ep == 'admin.academic' or ep.startswith('admin.year') or ep.startswith('admin.term')),
+            ('admin.classrooms', 'Classrooms', 'door-open', ep.startswith('admin.classroom')),
+            ('admin.audit_log', 'Activity log', 'card-checklist', ep.startswith('admin.audit')),
+            ('admin.settings', 'Settings', 'sliders', ep == 'admin.settings'),
+            ('admin_system.system', 'System', 'hdd-stack', ep.startswith('admin_system.') and not ep.startswith('admin_system.face_eval')),
+            ('admin_system.face_eval_page', 'Face evaluation', 'person-bounding-box', ep.startswith('admin_system.face_eval')),
+        ] -%}
+    {%- elif current_user.role == 'teacher' %}
+        {%- set nav_title = 'Teaching' -%}
+        {%- set nav_items = [
+            ('teacher.teacher_dashboard', 'Dashboard', 'speedometer2', ep == 'teacher.teacher_dashboard'),
+            ('teacher.course_management', 'Courses', 'book', ep.startswith('teacher.') and ep != 'teacher.teacher_dashboard'),
+        ] -%}
+    {%- else %}
+        {%- set nav_title = 'Learning' -%}
+        {%- set nav_items = [
+            ('student.student_dashboard', 'Dashboard', 'speedometer2', ep == 'student.student_dashboard'),
+            ('student.enroll_courses', 'Join courses', 'journal-plus', ep == 'student.enroll_courses'),
+            ('student.face_registration', 'Face attendance', 'camera', ep.startswith('student.face')),
+            ('student.student_attendance', 'My attendance', 'calendar-check', ep == 'student.student_attendance'),
+        ] -%}
+    {%- endif %}
+    <div class="app-shell">
+        <aside class="app-sidebar offcanvas-lg offcanvas-start" id="appSidebar" tabindex="-1" aria-labelledby="appSidebarLabel">
+            <div class="app-sidebar-brand offcanvas-header">
+                <a class="app-brand" href="{{ url_for('main.index') }}" id="appSidebarLabel">
+                    <i class="bi bi-person-badge" aria-hidden="true"></i>AttendEase
+                </a>
+                <button type="button" class="btn-close d-lg-none ms-auto" data-bs-dismiss="offcanvas" data-bs-target="#appSidebar" aria-label="Close navigation"></button>
+            </div>
+            <div class="offcanvas-body">
+                <nav class="app-nav w-100" aria-label="Main navigation">
+                    <p class="app-nav-heading" id="nav-heading-role">{{ nav_title }}</p>
+                    <ul class="nav flex-column gap-1" aria-labelledby="nav-heading-role">
+                        {%- for endpoint, label, icon, active in nav_items %}
+                        <li class="nav-item">
+                            <a class="nav-link{% if active %} active{% endif %}" href="{{ url_for(endpoint) }}"{% if active %} aria-current="page"{% endif %}>
+                                <i class="bi bi-{{ icon }}" aria-hidden="true"></i><span>{{ label }}</span>
+                            </a>
+                        </li>
+                        {%- endfor %}
+                    </ul>
+                    <p class="app-nav-heading" id="nav-heading-account">Account</p>
+                    <ul class="nav flex-column gap-1" aria-labelledby="nav-heading-account">
+                        {%- set notes_active = ep.startswith('notifications.') %}
+                        <li class="nav-item">
+                            <a class="nav-link{% if notes_active %} active{% endif %}" href="{{ url_for('notifications.index') }}"{% if notes_active %} aria-current="page"{% endif %}>
+                                <i class="bi bi-bell" aria-hidden="true"></i><span>Notifications</span>
+                                {%- if unread_notifications %}<span class="badge rounded-pill text-bg-danger">{{ unread_notifications if unread_notifications < 100 else '99+' }}<span class="visually-hidden"> unread</span></span>{% endif %}
+                            </a>
+                        </li>
+                        {%- set account_active = ep.startswith('account.') %}
+                        <li class="nav-item">
+                            <a class="nav-link{% if account_active %} active{% endif %}" href="{{ url_for('account.profile') }}"{% if account_active %} aria-current="page"{% endif %}>
+                                <i class="bi bi-person-gear" aria-hidden="true"></i><span>Account settings</span>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+        </aside>
+
+        <div class="app-content">
+            <header class="app-topbar">
+                <button type="button" class="btn-icon d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#appSidebar"
+                        aria-controls="appSidebar" aria-label="Open navigation">
+                    <i class="bi bi-list" aria-hidden="true"></i>
+                </button>
+                <span class="app-topbar-title">{% block page_title %}{{ self.title()|trim }}{% endblock %}</span>
+                <div class="ms-auto d-flex align-items-center gap-1">
+                    <a class="btn-icon" href="{{ url_for('notifications.index') }}" id="nav-notifications"
+                       aria-label="Notifications{% if unread_notifications %}, {{ unread_notifications }} unread{% endif %}">
+                        <i class="bi bi-bell" aria-hidden="true"></i>
+                        {%- if unread_notifications %}
+                        <span class="badge rounded-pill text-bg-danger" id="nav-unread-count">{{ unread_notifications if unread_notifications < 100 else '99+' }}</span>
+                        {%- endif %}
+                    </a>
+                    <div class="dropdown">
+                        <button type="button" class="btn-icon gap-2 px-2" id="userMenu" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-person-circle" aria-hidden="true"></i>
+                            <span class="d-none d-sm-inline">{{ current_user.username }}</span>
+                            <i class="bi bi-chevron-down small" aria-hidden="true"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userMenu">
+                            <li>
+                                <span class="dropdown-item-text">
+                                    <span class="d-block fw-semibold">{{ current_user.display_name if current_user.display_name is defined else current_user.username }}</span>
+                                    <span class="small text-muted"><i class="bi bi-person-badge me-1" aria-hidden="true"></i>{{ current_user.role|capitalize }}</span>
+                                </span>
+                            </li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <a class="dropdown-item" href="{{ url_for('account.profile') }}">
+                                    <i class="bi bi-person-gear me-2" aria-hidden="true"></i>Account settings
+                                </a>
+                            </li>
+                            <li>
+                                <button type="button" class="dropdown-item" data-theme-toggle aria-pressed="false">
+                                    <i class="bi bi-moon-stars me-2" aria-hidden="true"></i><span data-theme-label>Dark theme: off</span>
+                                </button>
+                            </li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <form method="POST" action="{{ url_for('auth.logout') }}" class="m-0">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="dropdown-item">
+                                        <i class="bi bi-box-arrow-right me-2" aria-hidden="true"></i>Sign out
+                                    </button>
+                                </form>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </header>
+
+            <main id="main" class="app-main" tabindex="-1">
+                <div class="app-page">
+                    {% block content %}{% endblock %}
+                </div>
+            </main>
+
+            <footer class="app-footer">AttendEase &middot; simple attendance for schools</footer>
+        </div>
+    </div>
+{%- else %}
+    <header class="public-header">
+        <a class="app-brand" href="{{ url_for('main.index') }}"><i class="bi bi-person-badge" aria-hidden="true"></i>AttendEase</a>
+        <nav class="ms-auto d-flex align-items-center gap-2" aria-label="Account">
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('auth.login') }}">Sign in</a>
+            <a class="btn btn-sm btn-primary" href="{{ url_for('auth.register') }}">Sign up</a>
+            <button type="button" class="btn-icon" data-theme-toggle aria-pressed="false">
+                <i class="bi bi-moon-stars" aria-hidden="true"></i><span class="visually-hidden" data-theme-label>Dark theme: off</span>
+            </button>
+        </nav>
+    </header>
+    <main id="main" class="app-main" tabindex="-1">
+        <div class="app-page">
+            {% block content_public %}{{ self.content() }}{% endblock %}
+        </div>
+    </main>
+{%- endif %}
+
+    {{ flash_toasts() }}
+
+    <script src="{{ url_for('static', filename='vendor/bootstrap-5.3.9/js/bootstrap.bundle.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='vendor/chartjs-4.6.3/chart.umd.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/ui.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

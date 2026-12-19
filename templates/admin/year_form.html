@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header %}
+{% from 'components/forms.html' import form_field %}
+
+{% block title %}{% if year %}Edit Academic Year{% else %}New Academic Year{% endif %}{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('admin.dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('admin.academic') }}">Academic</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{% if year %}Edit Year{% else %}New Year{% endif %}</li>
+    </ol>
+</nav>
+
+{{ page_header('Edit Academic Year' if year else 'New Academic Year', icon='calendar3') }}
+
+<div class="row">
+    <div class="col-lg-7">
+        <div class="card">
+            <form method="POST" action="{{ url_for('admin.year_edit', year_id=year.id) if year else url_for('admin.year_new') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="card-body">
+                    {{ form_field('name', 'Name', value=form.name, required=True, maxlength=50, placeholder='e.g. 2026-27') }}
+                    <div class="row">
+                        <div class="col-sm-6">
+                            {{ form_field('start_date', 'Start date', type='date', value=form.start_date, required=True) }}
+                        </div>
+                        <div class="col-sm-6">
+                            {{ form_field('end_date', 'End date', type='date', value=form.end_date, required=True) }}
+                        </div>
+                    </div>
+                    {% if year and year.terms %}
+                    <div class="form-text">All terms in this year must fit inside these dates.</div>
+                    {% endif %}
+                </div>
+                <div class="card-footer d-flex justify-content-end gap-2">
+                    <a href="{{ url_for('admin.academic') }}" class="btn btn-secondary">Cancel</a>
+                    <button type="submit" class="btn btn-primary" data-loading>{% if year %}Save Changes{% else %}Create Year{% endif %}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

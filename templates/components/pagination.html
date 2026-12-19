@@ -1,0 +1,66 @@
+{#- Pager for server-side paginated lists (M4-S4). Works with Flask-SQLAlchemy's Pagination and
+    utils.pagination.ListPagination.
+    Usage:
+      {% from 'components/pagination.html' import pager %}
+      {{ pager(pagination, 'admin.users', 'Users pages', args={'q': q}, noun='users') }}
+    `args` holds the active filters; empty values are dropped so links stay clean.
+    A page past the end (e.g. ?page=999) shows "No rows on this page" plus links to the first
+    and last real pages, so navigation is always valid.
+-#}
+{% macro pager(pagination, endpoint, label, args={}, noun='rows') -%}
+{%- set clean = {} -%}
+{%- for k, v in args.items() if v not in (None, '') %}{% set _ = clean.update({k: v}) %}{% endfor -%}
+{%- set past_end = pagination.page > pagination.pages and pagination.page > 1 -%}
+{%- if pagination.pages > 1 or past_end %}
+<div class="list-pager d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <p class="small text-muted mb-0" aria-live="polite">
+        {%- if past_end %}
+        There is no page {{ pagination.page }}. There {{ 'is' if pagination.pages == 1 else 'are' }} {{ pagination.pages }} page{{ '' if pagination.pages == 1 else 's' }} ({{ pagination.total }} {{ noun }}).
+        {%- else %}
+        Page {{ pagination.page }} of {{ pagination.pages }} ({{ pagination.total }} {{ noun }})
+        {%- endif %}
+    </p>
+    <nav aria-label="{{ label }}">
+        <ul class="pagination pagination-sm mb-0">
+            {%- if past_end %}
+            <li class="page-item"><a class="page-link" href="{{ url_for(endpoint, page=1, **clean) }}">First page</a></li>
+            {%- if pagination.pages > 0 %}
+            <li class="page-item"><a class="page-link" href="{{ url_for(endpoint, page=pagination.pages, **clean) }}">Last page</a></li>
+            {%- endif %}
+            {%- else %}
+            <li class="page-item{% if not pagination.has_prev %} disabled{% endif %}">
+                {%- if pagination.has_prev %}
+                <a class="page-link" href="{{ url_for(endpoint, page=pagination.prev_num, **clean) }}" rel="prev">Previous</a>
+                {%- else %}
+                <span class="page-link" aria-disabled="true">Previous</span>
+                {%- endif %}
+            </li>
+            {%- for p in range([pagination.page - 2, 1]|max, [pagination.page + 2, pagination.pages]|min + 1) %}
+            <li class="page-item{% if p == pagination.page %} active{% endif %}">
+                {%- if p == pagination.page %}
+                <span class="page-link" aria-current="page">{{ p }}</span>
+                {%- else %}
+                <a class="page-link" href="{{ url_for(endpoint, page=p, **clean) }}" aria-label="Page {{ p }}">{{ p }}</a>
+                {%- endif %}
+            </li>
+            {%- endfor %}
+            <li class="page-item{% if not pagination.has_next %} disabled{% endif %}">
+                {%- if pagination.has_next %}
+                <a class="page-link" href="{{ url_for(endpoint, page=pagination.next_num, **clean) }}" rel="next">Next</a>
+                {%- else %}
+                <span class="page-link" aria-disabled="true">Next</span>
+                {%- endif %}
+            </li>
+            {%- endif %}
+        </ul>
+    </nav>
+</div>
+{%- endif %}
+{%- endmacro %}
+
+{#- Search box for list pages (`?q=`), with a visible-to-AT label. Hidden inputs keep other filters. -#}
+{% macro search_field(value, placeholder='Search', id='q', label='Search') -%}
+<label for="{{ id }}" class="visually-hidden">{{ label }}</label>
+<input type="search" class="form-control" id="{{ id }}" name="q" value="{{ value }}" maxlength="120"
+       placeholder="{{ placeholder }}">
+{%- endmacro %}

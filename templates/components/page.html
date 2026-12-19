@@ -1,0 +1,64 @@
+{#- Page-level components (M4-S1).
+    Usage:
+      {% from 'components/page.html' import page_header, stat_card, empty_state %}
+      {% call page_header('Courses', subtitle='Your courses', icon='book') %}<a class="btn ...">Add</a>{% endcall %}
+      {{ page_header('Settings') }}  (no actions)
+-#}
+
+{#- Page title (the page's single <h1>), optional subtitle, icon and actions (caller body). -#}
+{% macro page_header(title, subtitle=None, icon=None, title_id=None) -%}
+<header class="page-header">
+    <div class="min-w-0">
+        <h1{% if title_id %} id="{{ title_id }}"{% endif %}>{% if icon %}<i class="bi bi-{{ icon }} me-2" aria-hidden="true"></i>{% endif %}{{ title }}</h1>
+        {%- if subtitle %}
+        <p class="page-subtitle">{{ subtitle }}</p>
+        {%- endif %}
+    </div>
+    {%- if caller %}
+    <div class="page-header-actions">{{ caller() }}</div>
+    {%- endif %}
+</header>
+{%- endmacro %}
+
+{#- Key figure card. tone: primary|success|warning|danger|info|secondary. value_id keeps ids scripts/tests use. -#}
+{% macro stat_card(label, value, icon=None, tone='primary', hint=None, value_id=None) -%}
+<div class="card stat-card h-100">
+    <div class="card-body">
+        {%- if icon %}
+        <span class="stat-card-icon tone-{{ tone }}" aria-hidden="true"><i class="bi bi-{{ icon }}" aria-hidden="true"></i></span>
+        {%- endif %}
+        <div class="min-w-0">
+            <p class="stat-card-label">{{ label }}</p>
+            <p class="stat-card-value"{% if value_id %} id="{{ value_id }}"{% endif %}>{{ value }}</p>
+            {%- if hint %}
+            <span class="stat-card-hint">{{ hint }}</span>
+            {%- endif %}
+        </div>
+    </div>
+</div>
+{%- endmacro %}
+
+{#- Empty state with an optional primary action.
+    action: {'href': url, 'label': 'Create course', 'icon': 'plus-lg'} or, for a button that opens a modal,
+            {'target': '#modalId', 'label': ..., 'icon': ...}. Extra content can be passed as the caller body. -#}
+{% macro empty_state(icon, title, body=None, action=None, compact=False, heading_level=2) -%}
+<div class="empty-state{% if compact %} empty-state-compact{% endif %}">
+    <span class="empty-state-icon" aria-hidden="true"><i class="bi bi-{{ icon }}" aria-hidden="true"></i></span>
+    <h{{ heading_level }} class="empty-state-title">{{ title }}</h{{ heading_level }}>
+    {%- if body %}
+    <p class="empty-state-body">{{ body }}</p>
+    {%- endif %}
+    {%- if caller %}{{ caller() }}{% endif %}
+    {%- if action %}
+        {%- if action.target %}
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="{{ action.target }}">
+        {%- if action.icon %}<i class="bi bi-{{ action.icon }} me-1" aria-hidden="true"></i>{% endif %}{{ action.label }}
+    </button>
+        {%- else %}
+    <a href="{{ action.href }}" class="btn btn-primary">
+        {%- if action.icon %}<i class="bi bi-{{ action.icon }} me-1" aria-hidden="true"></i>{% endif %}{{ action.label }}
+    </a>
+        {%- endif %}
+    {%- endif %}
+</div>
+{%- endmacro %}

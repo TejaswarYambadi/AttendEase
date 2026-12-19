@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header, empty_state %}
+{% from 'components/table.html' import data_table %}
+{% from 'components/pagination.html' import pager, search_field %}
+{% from 'components/modal.html' import confirm_modal %}
+
+{% block title %}Classrooms{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('admin.dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Classrooms</li>
+    </ol>
+</nav>
+
+{% call page_header('Classrooms', icon='door-open') %}
+    <a href="{{ url_for('admin.classroom_new') }}" class="btn btn-primary">
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> New classroom
+    </a>
+{% endcall %}
+
+<form method="GET" action="{{ url_for('admin.classrooms') }}" class="row g-2 mb-3" role="search" aria-label="Search classrooms">
+    <div class="col-md-6">
+        {{ search_field(q, placeholder='Search name or building', label='Search classrooms') }}
+    </div>
+    <div class="col-md-2 d-grid">
+        <button type="submit" class="btn btn-secondary"><i class="bi bi-search me-1" aria-hidden="true"></i> Search</button>
+    </div>
+</form>
+
+<div class="card">
+    <div class="card-body p-0">
+        {% if rooms %}
+        {% call data_table('Classrooms' ~ (', matching "' ~ q ~ '"' if q else '') ~ ', page ' ~ pagination.page ~ ' of ' ~ pagination.pages) %}
+            <thead>
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Building</th>
+                    <th scope="col" class="text-end">Capacity</th>
+                    <th scope="col" class="text-end">Courses</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for room in rooms %}
+                <tr>
+                    <th scope="row" class="fw-normal">{{ room.name }}</th>
+                    <td>{{ room.building or '' }}</td>
+                    <td class="text-end">{{ room.capacity if room.capacity is not none else '' }}</td>
+                    <td class="text-end">{{ course_counts.get(room.id, 0) }}</td>
+                    <td>
+                        {% if room.is_archived %}<span class="badge text-bg-secondary"><i class="bi bi-archive me-1" aria-hidden="true"></i>Archived</span>{% else %}<span class="badge text-bg-success"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>Active</span>{% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <div class="d-inline-flex gap-1" role="group" aria-label="Actions for {{ room.name }}">
+                            <a href="{{ url_for('admin.classroom_edit', room_id=room.id) }}" class="btn btn-sm btn-outline-secondary" aria-label="Edit {{ room.name }}">
+                                <i class="bi bi-pencil-square" aria-hidden="true"></i> Edit
+                            </a>
+                            <form method="POST" action="{{ url_for('admin.classroom_toggle_archive', room_id=room.id) }}" class="d-inline">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-sm btn-outline-warning" aria-label="{{ 'Restore' if room.is_archived else 'Archive' }} {{ room.name }}">
+                                    {% if room.is_archived %}<i class="bi bi-box-seam" aria-hidden="true"></i> Restore{% else %}<i class="bi bi-archive" aria-hidden="true"></i> Archive{% endif %}
+                                </button>
+                            </form>
+                            <button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete {{ room.name }}"
+                                    data-bs-toggle="modal" data-bs-target="#deleteClassroomModal"
+                                    data-confirm-action="{{ url_for('admin.classroom_delete', room_id=room.id) }}" data-confirm-name="{{ room.name }}">
+                                <i class="bi bi-trash" aria-hidden="true"></i> Delete
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        {% endcall %}
+        {% elif pagination.page > 1 %}
+            {{ empty_state('door-open', 'No classrooms on this page', 'This page is past the end of the list.', compact=True) }}
+        {% elif q %}
+            {{ empty_state('search', 'No classrooms match this search', action={'href': url_for('admin.classrooms'), 'label': 'Clear search', 'icon': 'x-lg'}, compact=True) }}
+        {% else %}
+            {{ empty_state('door-open', 'No classrooms yet', action={'href': url_for('admin.classroom_new'), 'label': 'New classroom', 'icon': 'plus-lg'}) }}
+        {% endif %}
+    </div>
+    {% if pagination.pages > 1 or pagination.page > 1 %}
+    <div class="card-footer">
+        {{ pager(pagination, 'admin.classrooms', 'Classrooms pages', args={'q': q}, noun='classrooms') }}
+    </div>
+    {% endif %}
+</div>
+
+{% call confirm_modal('deleteClassroomModal', 'Delete classroom', 'Delete classroom', icon='trash') %}
+    <p class="mb-0">Delete the classroom <strong data-confirm-slot></strong>? You can only delete a classroom that has no courses. Otherwise, archive it.</p>
+{% endcall %}
+{% endblock %}

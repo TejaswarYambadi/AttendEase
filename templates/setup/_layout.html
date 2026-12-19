@@ -1,0 +1,23 @@
+{% extends "auth_base.html" %}
+{#- First-run setup wizard layout (M3-S5): step list + one card. Child blocks: setup_title, setup_body. -#}
+{% block title %}Setup{% endblock %}
+{% block content %}
+<div class="card auth-card auth-card-wide">
+    <div class="card-body">
+        <p class="text-muted small mb-1">First-run setup &middot; step {{ step }} of {{ steps|length }}</p>
+        <h1 class="h3 mb-3">{% block setup_title %}{% endblock %}</h1>
+        <ol class="setup-steps list-unstyled d-flex flex-wrap gap-2 mb-4" aria-label="Setup steps">
+            {%- for name in steps %}
+            {%- set n = loop.index %}
+            <li>
+                <span class="badge rounded-pill {{ 'text-bg-primary' if n == step else ('text-bg-success' if n < step else 'text-bg-secondary') }}"{% if n == step %} aria-current="step"{% endif %}>
+                    {%- if n < step %}<i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>{% endif %}{{ n }}. {{ name }}
+                    {%- if n < step %}<span class="visually-hidden"> (done)</span>{% endif %}
+                </span>
+            </li>
+            {%- endfor %}
+        </ol>
+        {% block setup_body %}{% endblock %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,9 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Local data and secrets (already-tracked copies must be untracked separately with `git rm --cached`)
+instance/
+.env

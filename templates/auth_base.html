@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+{#- Layout for public pages (index, login, register) - M4-S1. Centered content, no app shell.
+    Blocks: title, head, content, scripts. -#}
+{%- from 'components/flash.html' import flash_toasts -%}
+<html lang="en" data-bs-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="color-scheme" content="light dark">
+    <title>AttendEase - {% block title %}Attendance{% endblock %}</title>
+    <script src="{{ url_for('static', filename='js/theme-init.js') }}"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-5.3.9/css/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons-1.13.2/bootstrap-icons.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    {% block head %}{% endblock %}
+</head>
+<body class="auth-body">
+    <a class="skip-link visually-hidden-focusable" href="#main">Skip to main content</a>
+    <header class="public-header">
+        <a class="app-brand" href="{{ url_for('main.index') }}"><i class="bi bi-person-badge" aria-hidden="true"></i>AttendEase</a>
+        <nav class="ms-auto d-flex align-items-center gap-2" aria-label="Account">
+            {%- if current_user.is_authenticated %}
+            <a class="btn btn-sm btn-primary" href="{{ url_for('main.index') }}">Go to dashboard</a>
+            {%- else %}
+            <a class="btn btn-sm {{ 'btn-primary' if request.endpoint == 'auth.login' else 'btn-outline-primary' }}" href="{{ url_for('auth.login') }}"{% if request.endpoint == 'auth.login' %} aria-current="page"{% endif %}>Sign in</a>
+            <a class="btn btn-sm {{ 'btn-primary' if request.endpoint == 'auth.register' else 'btn-outline-primary' }}" href="{{ url_for('auth.register') }}"{% if request.endpoint == 'auth.register' %} aria-current="page"{% endif %}>Sign up</a>
+            {%- endif %}
+            <button type="button" class="btn-icon" data-theme-toggle aria-pressed="false">
+                <i class="bi bi-moon-stars" aria-hidden="true"></i><span class="visually-hidden" data-theme-label>Dark theme: off</span>
+            </button>
+        </nav>
+    </header>
+
+    <main id="main" class="auth-main" tabindex="-1">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="app-footer">AttendEase &middot; simple attendance for schools</footer>
+
+    {{ flash_toasts() }}
+
+    <script src="{{ url_for('static', filename='vendor/bootstrap-5.3.9/js/bootstrap.bundle.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/ui.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

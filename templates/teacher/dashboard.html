@@ -1,247 +1,279 @@
-{% extends "layout.html" %}
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header, stat_card, empty_state %}
+{% from 'components/table.html' import data_table %}
+{% from 'components/status.html' import badge_status %}
 
 {% block title %}Teacher Dashboard{% endblock %}
 
 {% block content %}
-<div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2 class="mb-0"><i class="fas fa-tachometer-alt me-2"></i>Teacher Dashboard</h2>
-        <a href="{{ url_for('course_management') }}" class="btn btn-primary">
-            <i class="fas fa-plus me-1"></i> Add New Course
-        </a>
+{% call page_header('Teacher Dashboard', subtitle=today.strftime('%A, %d %B %Y'), icon='speedometer2') %}
+    <a href="{{ url_for('teacher.course_management') }}" class="btn btn-outline-primary">
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Add New Course
+    </a>
+{% endcall %}
+
+{#- D-3: open sessions come first, with a way back into them. -#}
+{% if active_sessions %}
+<section class="card border-primary mb-4" aria-labelledby="active-heading" id="active-sessions">
+    <div class="card-header text-bg-primary">
+        <h2 class="h5 mb-0" id="active-heading"><i class="bi bi-broadcast me-2" aria-hidden="true"></i>Class{{ 'es' if active_sessions|length != 1 }} in progress</h2>
     </div>
-    
-    <!-- Stats Cards -->
-    <div class="row mb-4">
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm mb-3">
-                <div class="card-body">
-                    <div class="d-flex align-items-center">
-                        <div class="me-3 p-3 rounded-circle bg-primary text-white">
-                            <i class="fas fa-book fa-2x"></i>
-                        </div>
-                        <div>
-                            <h6 class="text-muted mb-1">Total Courses</h6>
-                            <h3 class="mb-0">{{ total_courses }}</h3>
-                        </div>
-                    </div>
-                </div>
+    <ul class="list-group list-group-flush">
+        {% for row in active_sessions %}
+        <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="min-w-0">
+                <h3 class="h6 mb-0">{% if row.course %}<span class="badge text-bg-secondary">{{ row.course.code }}</span> {{ row.course.name }}{% endif %}</h3>
+                <small class="text-muted">
+                    {{ 'Today' if row.is_today else row.session.date.strftime('%d %b %Y') }}, started {{ row.session.start_time.strftime('%H:%M') }}
+                    {% if row.rate.eligible %}&middot; {{ row.rate.attended }} of {{ row.rate.eligible }} attended{% endif %}
+                </small>
             </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm mb-3">
-                <div class="card-body">
-                    <div class="d-flex align-items-center">
-                        <div class="me-3 p-3 rounded-circle bg-success text-white">
-                            <i class="fas fa-users fa-2x"></i>
-                        </div>
-                        <div>
-                            <h6 class="text-muted mb-1">Total Students</h6>
-                            <h3 class="mb-0">{{ total_students }}</h3>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm mb-3">
-                <div class="card-body">
-                    <div class="d-flex align-items-center">
-                        <div class="me-3 p-3 rounded-circle bg-info text-white">
-                            <i class="fas fa-calendar-check fa-2x"></i>
-                        </div>
-                        <div>
-                            <h6 class="text-muted mb-1">Today's Date</h6>
-                            <h3 class="mb-0">{{ now.strftime('%d %b %Y') }}</h3>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
+            <a href="{{ url_for('teacher.take_attendance', session_id=row.session.id) }}" class="btn btn-primary btn-sm">
+                <i class="bi bi-play-fill me-1" aria-hidden="true"></i> Resume<span class="visually-hidden"> {{ row.course.code if row.course else '' }} class</span>
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">{{ stat_card('Courses', courses|length, icon='book', tone='primary', value_id='stat-courses') }}</div>
+    <div class="col-sm-6 col-xl-3">{{ stat_card('Students', total_students, icon='people', tone='success', hint='Across your courses', value_id='stat-students') }}</div>
+    <div class="col-sm-6 col-xl-3">{{ stat_card("Today's classes", today_sessions|length, icon='calendar-check', tone='info', value_id='stat-sessions-today') }}</div>
+    <div class="col-sm-6 col-xl-3">
+        {{ stat_card('Low attendance', (at_risk|length ~ ('+' if at_risk|length >= at_risk_limit else '')), icon='exclamation-triangle',
+                     tone='danger' if at_risk else 'secondary', hint='Below ' ~ threshold ~ '% attendance', value_id='stat-at-risk') }}
     </div>
-    
-    <div class="row">
-        <!-- Your Courses -->
-        <div class="col-md-7">
-            <div class="card border-0 shadow-sm mb-4">
-                <div class="card-header bg-dark">
-                    <h5 class="mb-0"><i class="fas fa-book me-2"></i>Your Courses</h5>
-                </div>
-                <div class="card-body p-0">
-                    {% if courses %}
-                        <div class="table-responsive">
-                            <table class="table table-hover">
-                                <thead>
-                                    <tr>
-                                        <th style="color: white;">Course Name</th>
-                                        <th style="color: white;">Code</th>
-                                        <th style="color: white;">Students</th>
-                                        <th style="color: white;">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for course in courses %}
-                                        <tr>
-                                            <td style="color: white;">{{ course.name }}</td>
-                                            <td><span class="badge bg-secondary">{{ course.code }}</span></td>
-                                            <td>
-                                                {% set enrollment_count = course.enrollments|length %}
-                                                <span class="badge bg-info">{{ enrollment_count }}</span>
-                                            </td>
-                                            <td>
-                                                <div class="btn-group btn-group-sm">
-                                                    <a href="{{ url_for('course_students', course_id=course.id) }}" class="btn btn-outline-info" title="View Students">
-                                                        <i class="fas fa-users"></i>
-                                                    </a>
-                                                    <a href="{{ url_for('course_attendance', course_id=course.id) }}" class="btn btn-outline-success" title="Attendance">
-                                                        <i class="fas fa-clipboard-check"></i>
-                                                    </a>
-                                                    <a href="{{ url_for('course_reports', course_id=course.id) }}" class="btn btn-outline-warning" title="Reports">
-                                                        <i class="fas fa-chart-bar"></i>
-                                                    </a>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    {% else %}
-                        <div class="text-center p-4">
-                            <div class="mb-3">
-                                <i class="fas fa-book-open text-muted fa-3x"></i>
-                            </div>
-                            <h5>No courses yet</h5>
-                            <p class="text-muted">Start by creating your first course</p>
-                            <a href="{{ url_for('course_management') }}" class="btn btn-primary">
-                                <i class="fas fa-plus me-1"></i> Add Course
-                            </a>
-                        </div>
-                    {% endif %}
-                </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <!-- Courses with a quick start -->
+        <section class="card mb-4" aria-labelledby="courses-heading">
+            <div class="card-header">
+                <h2 class="h5 mb-0" id="courses-heading"><i class="bi bi-book me-2" aria-hidden="true"></i>Your courses</h2>
             </div>
-        </div>
-        
-        <!-- Recent Attendance -->
-        <div class="col-md-5">
-            <div class="card border-0 shadow-sm mb-4">
-                <div class="card-header bg-dark">
-                    <h5 class="mb-0"><i class="fas fa-history me-2"></i>Recent Attendance Sessions</h5>
-                </div>
-                <div class="card-body p-0">
-                    {% if recent_sessions %}
-                        <ul class="list-group list-group-flush">
-                            {% for session in recent_sessions %}
-                                <li class="list-group-item d-flex justify-content-between align-items-center">
-                                    <div>
-                                        <h6 class="mb-1">{{ session.course_name }}</h6>
-                                        <small class="text-muted">{{ session.date.strftime('%d %b, %Y') }}</small>
-                                    </div>
-                                    <div>
-                                        {% if session.attendance_rate > 75 %}
-                                            <span class="badge bg-success rounded-pill">{{ session.attendance_rate }}%</span>
-                                        {% elif session.attendance_rate > 50 %}
-                                            <span class="badge bg-warning rounded-pill">{{ session.attendance_rate }}%</span>
+            <div class="card-body p-0">
+                {% if courses %}
+                    {% call data_table('Your courses, with today\'s class', id='teacher-courses', sticky=False) %}
+                        <thead>
+                            <tr>
+                                <th scope="col">Course</th>
+                                <th scope="col" class="text-end">Students</th>
+                                <th scope="col">Today</th>
+                                <th scope="col"><span class="visually-hidden">More</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in courses %}
+                            {% set course = item.course %}
+                                <tr>
+                                    <td>
+                                        <span class="badge text-bg-secondary">{{ course.code }}</span> {{ course.name }}
+                                        {% if course.term %}<small class="d-block text-muted">{{ course.term.label }}</small>{% endif %}
+                                    </td>
+                                    <td class="text-end">{{ item.students }}</td>
+                                    <td>
+                                        {% if item.today_session %}
+                                            <a href="{{ url_for('teacher.take_attendance', session_id=item.today_session.id) }}" class="btn btn-sm btn-outline-primary">
+                                                <i class="bi bi-clipboard-check me-1" aria-hidden="true"></i>{{ 'Resume' if item.today_session.end_time is none else 'Open' }}<span class="visually-hidden"> today's {{ course.code }} class</span>
+                                            </a>
                                         {% else %}
-                                            <span class="badge bg-danger rounded-pill">{{ session.attendance_rate }}%</span>
+                                            <form method="POST" action="{{ url_for('teacher.new_attendance_session', course_id=course.id) }}" class="m-0">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <input type="hidden" name="date" value="{{ today.isoformat() }}">
+                                                <button type="submit" class="btn btn-sm btn-primary" data-loading data-loading-text="Starting…">
+                                                    <i class="bi bi-play-fill me-1" aria-hidden="true"></i>Start class<span class="visually-hidden"> for {{ course.code }}</span>
+                                                </button>
+                                            </form>
                                         {% endif %}
-                                    </div>
-                                </li>
+                                    </td>
+                                    <td class="text-end">
+                                        <div class="btn-group btn-group-sm">
+                                            <a href="{{ url_for('teacher.course_students', course_id=course.id) }}" class="btn btn-outline-secondary" title="Students" aria-label="Students of {{ course.code }}">
+                                                <i class="bi bi-people" aria-hidden="true"></i>
+                                            </a>
+                                            <a href="{{ url_for('teacher.course_attendance', course_id=course.id) }}" class="btn btn-outline-secondary" title="Classes" aria-label="Classes of {{ course.code }}">
+                                                <i class="bi bi-calendar3" aria-hidden="true"></i>
+                                            </a>
+                                            <a href="{{ url_for('teacher.course_reports', course_id=course.id) }}" class="btn btn-outline-secondary" title="Reports" aria-label="Reports of {{ course.code }}">
+                                                <i class="bi bi-bar-chart" aria-hidden="true"></i>
+                                            </a>
+                                        </div>
+                                    </td>
+                                </tr>
                             {% endfor %}
-                        </ul>
-                    {% else %}
-                        <div class="text-center p-4">
-                            <div class="mb-3">
-                                <i class="fas fa-calendar-times text-muted fa-3x"></i>
-                            </div>
-                            <h5>No recent sessions</h5>
-                            <p class="text-muted">Start taking attendance in your courses</p>
+                        </tbody>
+                    {% endcall %}
+                {% else %}
+                    {{ empty_state('journal-text', 'No courses yet', 'Create your first course to get started.',
+                                   action={'href': url_for('teacher.course_management'), 'label': 'Create course', 'icon': 'plus-lg'},
+                                   heading_level=3) }}
+                {% endif %}
+            </div>
+        </section>
+
+        <!-- Per-course attendance (existing chart, restyled) -->
+        <section class="card" aria-labelledby="overview-heading">
+            <div class="card-header">
+                <h2 class="h5 mb-0" id="overview-heading"><i class="bi bi-bar-chart me-2" aria-hidden="true"></i>Attendance by course</h2>
+            </div>
+            <div class="card-body">
+                {% if chart_data %}
+                    <div style="height: 260px;">
+                        <canvas id="attendanceChart" role="img"
+                                aria-label="Attendance for each course"></canvas>
+                    </div>
+                    <p class="text-muted small mb-0 mt-2">How often students came to each course, counted from the day they joined. The dashed line is the {{ threshold }}% minimum attendance.</p>
+                {% else %}
+                    {{ empty_state('bar-chart', 'No attendance data yet', 'Create a course and take attendance to see rates here.',
+                                   compact=True, heading_level=3) }}
+                {% endif %}
+            </div>
+        </section>
+    </div>
+
+    <div class="col-lg-5">
+        <!-- Needs attention: unconfirmed face matches (M3-S3) and recent corrections (M2-S4) -->
+        {% if pending_reviews %}
+        <section class="card border-warning mb-4" aria-labelledby="review-heading">
+            <div class="card-header">
+                <h2 class="h5 mb-0" id="review-heading"><i class="bi bi-person-exclamation me-2" aria-hidden="true"></i>Camera matches to check</h2>
+            </div>
+            <ul class="list-group list-group-flush" id="pending-reviews">
+                {% for row in pending_reviews %}
+                <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                    <div>
+                        <h3 class="h6 mb-0">{{ row.course.code if row.course else '' }} &middot; {{ row.session.date.strftime('%d %b %Y') }}</h3>
+                        <small class="text-muted">{{ row.count }} student{{ 's' if row.count != 1 }} the camera wasn't sure about</small>
+                    </div>
+                    <a href="{{ url_for('teacher.take_attendance', session_id=row.session.id) }}" class="btn btn-sm btn-warning">Review</a>
+                </li>
+                {% endfor %}
+            </ul>
+        </section>
+        {% endif %}
+
+        <!-- At-risk students (M2-S6), limited -->
+        <section class="card mb-4" aria-labelledby="risk-heading">
+            <div class="card-header">
+                <h2 class="h5 mb-0" id="risk-heading"><i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>Students with low attendance</h2>
+                <small class="text-muted fw-normal">Below {{ threshold }}% attendance{% if at_risk|length >= at_risk_limit %}, lowest {{ at_risk_limit }} shown{% endif %}</small>
+            </div>
+            <div class="card-body p-0">
+                {% if at_risk %}
+                    <ul class="list-group list-group-flush" id="at-risk-list">
+                        {% for row in at_risk %}
+                            <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                                <div class="min-w-0">
+                                    <h3 class="h6 mb-1">{{ row.student.display_name }}</h3>
+                                    <a href="{{ url_for('teacher.course_reports', course_id=row.course.id) }}" class="small text-decoration-none">
+                                        <span class="badge text-bg-secondary">{{ row.course.code }}</span> {{ row.course.name }} report
+                                    </a>
+                                </div>
+                                <span class="badge {{ pct_class(row.percentage) }} rounded-pill">{{ row.percentage|pct }}</span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    {{ empty_state('emoji-smile', 'Every student is above the minimum attendance', compact=True, heading_level=3) }}
+                {% endif %}
+            </div>
+        </section>
+
+        <section class="card" aria-labelledby="corrections-heading">
+            <div class="card-header">
+                <h2 class="h5 mb-0" id="corrections-heading"><i class="bi bi-pencil-square me-2" aria-hidden="true"></i>Recent changes</h2>
+                <small class="text-muted fw-normal">Marks changed after a class ended</small>
+            </div>
+            <div class="card-body p-0">
+                {% if corrections %}
+                <ul class="list-group list-group-flush" id="recent-corrections">
+                    {% for row in corrections %}
+                    <li class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-center gap-2">
+                            <h3 class="h6 mb-0">{{ row.student.display_name }}</h3>
+                            <span class="text-nowrap">{{ badge_status(row.change.old_status) }} <i class="bi bi-arrow-right" aria-hidden="true"></i><span class="visually-hidden">to</span> {{ badge_status(row.change.new_status) }}</span>
                         </div>
-                    {% endif %}
-                </div>
+                        <small class="text-muted d-block">
+                            <a href="{{ url_for('teacher.take_attendance', session_id=row.session.id) }}">{{ row.course.code if row.course else '' }} &middot; {{ row.session.date.strftime('%d %b %Y') }}</a>
+                            {% if row.changed_at %}&middot; {{ row.changed_at|local_time('short') }}{% endif %}
+                        </small>
+                        {% if row.change.reason %}<small class="d-block">{{ row.change.reason }}</small>{% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                    {{ empty_state('check2-circle', 'No changes', compact=True, heading_level=3) }}
+                {% endif %}
             </div>
-            
-            <!-- Attendance Overview Chart -->
-            <div class="card border-0 shadow-sm">
-                <div class="card-header bg-dark">
-                    <h5 class="mb-0"><i class="fas fa-chart-pie me-2"></i>Attendance Overview</h5>
-                </div>
-                <div class="card-body">
-                    <canvas id="attendanceChart" width="400" height="250"></canvas>
-                </div>
-            </div>
-        </div>
+        </section>
     </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
+{% if chart_data %}
 <script>
     document.addEventListener('DOMContentLoaded', function() {
-        // Sample data for chart
-        const ctx = document.getElementById('attendanceChart').getContext('2d');
-        
-        {% if courses %}
-            const chartData = {
-                labels: [
-                    {% for course in courses[:5] %}
-                        '{{ course.name }}',
-                    {% endfor %}
-                ],
+        const canvas = document.getElementById('attendanceChart');
+        // Computed server-side by services.attendance.teacher_chart; rate null = no counted session yet.
+        const courses = {{ chart_data|tojson }};
+        const threshold = {{ threshold|tojson }};
+        if (!canvas || typeof Chart === 'undefined') {
+            console.error('Attendance chart could not be drawn (Chart.js not loaded).');
+            return;
+        }
+        const primary = AttendEase.cssVar('--bs-primary') || '#4f46e5';
+        const danger = AttendEase.cssVar('--bs-danger') || '#b91c1c';
+        const muted = AttendEase.cssVar('--bs-secondary-color') || '#6b7280';
+
+        new Chart(canvas.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: courses.map(c => c.code),
                 datasets: [{
-                    label: 'Attendance Rate',
-                    data: [
-                        {% for course in courses[:5] %}
-                            // Generate random attendance data between 60-95% for demo
-                            {{ range(60, 95)|random }},
-                        {% endfor %}
-                    ],
-                    backgroundColor: [
-                        'rgba(75, 192, 192, 0.6)',
-                        'rgba(54, 162, 235, 0.6)',
-                        'rgba(153, 102, 255, 0.6)',
-                        'rgba(255, 159, 64, 0.6)',
-                        'rgba(255, 99, 132, 0.6)'
-                    ],
-                    borderColor: [
-                        'rgba(75, 192, 192, 1)',
-                        'rgba(54, 162, 235, 1)',
-                        'rgba(153, 102, 255, 1)',
-                        'rgba(255, 159, 64, 1)',
-                        'rgba(255, 99, 132, 1)'
-                    ],
-                    borderWidth: 1
+                    label: 'Attendance rate',
+                    data: courses.map(c => c.rate),
+                    // Below-threshold courses stand out; the tooltip and the threshold line carry the same meaning.
+                    backgroundColor: courses.map(c => (c.rate !== null && c.rate < threshold ? danger : primary)),
+                    borderRadius: 4,
+                    maxBarThickness: 48
+                }, {
+                    type: 'line',
+                    label: 'Minimum attendance',
+                    data: courses.map(() => threshold),
+                    borderColor: muted,
+                    borderDash: [6, 4],
+                    borderWidth: 1,
+                    pointRadius: 0
                 }]
-            };
-            
-            const myChart = new Chart(ctx, {
-                type: 'bar',
-                data: chartData,
-                options: {
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            max: 100,
-                            ticks: {
-                                callback: function(value) {
-                                    return value + '%';
-                                }
-                            }
-                        }
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 100,
+                        ticks: { callback: value => value + '%' }
                     },
-                    plugins: {
-                        legend: {
-                            display: false
+                    x: { grid: { display: false } }
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        filter: item => item.datasetIndex === 0,
+                        callbacks: {
+                            title: items => courses[items[0].dataIndex].name,
+                            label: item => (item.parsed.y === null ? 'No classes yet' : item.parsed.y + '%')
                         }
                     }
                 }
-            });
-        {% else %}
-            ctx.font = '16px Arial';
-            ctx.fillStyle = '#6c757d';
-            ctx.textAlign = 'center';
-            ctx.fillText('No data available', ctx.canvas.width/2, ctx.canvas.height/2);
-        {% endif %}
+            }
+        });
     });
 </script>
+{% endif %}
 {% endblock %}

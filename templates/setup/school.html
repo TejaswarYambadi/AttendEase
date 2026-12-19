@@ -1,0 +1,17 @@
+{% extends "setup/_layout.html" %}
+{% from 'components/forms.html' import form_field %}
+{% block title %}Setup - Institution{% endblock %}
+{% block setup_title %}Your school{% endblock %}
+{% block setup_body %}
+<form method="POST" action="{{ url_for('setup.school') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {{ form_field('school_name', 'School or college name', icon='building', value=school_name, required=True,
+                  maxlength=100, autocomplete='organization', error=error,
+                  help='You can change this later.') }}
+    <div class="d-grid">
+        <button type="submit" class="btn btn-primary" data-loading>
+            <i class="bi bi-arrow-right me-2" aria-hidden="true"></i>Continue
+        </button>
+    </div>
+</form>
+{% endblock %}

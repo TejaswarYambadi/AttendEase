@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header, empty_state %}
+
+{% block title %}Notifications{% endblock %}
+
+{% block content %}
+{% call page_header('Notifications', icon='bell') %}
+    {% if unread_notifications %}
+        <form method="POST" action="{{ url_for('notifications.mark_all_read') }}" class="m-0">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-outline-primary" data-loading>
+                <i class="bi bi-check2-all me-1" aria-hidden="true"></i> Mark all as read
+            </button>
+        </form>
+    {% endif %}
+{% endcall %}
+
+<div class="card">
+    <div class="card-body p-0">
+        {% if notifications %}
+            <ul class="list-group list-group-flush" id="notification-list">
+                {% for note in notifications %}
+                    <li class="list-group-item d-flex flex-wrap justify-content-between align-items-start gap-2 {% if not note.read_at %}border-start border-primary border-3{% endif %}">
+                        <div class="me-3">
+                            <h2 class="h6 mb-1">
+                                {% if not note.read_at %}<span class="badge text-bg-primary me-1">New</span>{% endif %}
+                                {{ note.title }}
+                            </h2>
+                            {% if note.body %}<p class="mb-1">{{ note.body }}</p>{% endif %}
+                            <small class="text-muted">{{ note.created_at|local_time }}</small>
+                        </div>
+                        <div class="d-flex gap-2 flex-shrink-0">
+                            {% if note.link %}
+                                <form method="POST" action="{{ url_for('notifications.mark_read', notification_id=note.id) }}" class="m-0">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="open" value="1">
+                                    <button type="submit" class="btn btn-sm btn-outline-info" aria-label="View: {{ note.title }}">View</button>
+                                </form>
+                            {% endif %}
+                            {% if not note.read_at %}
+                                <form method="POST" action="{{ url_for('notifications.mark_read', notification_id=note.id) }}" class="m-0">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="Mark read: {{ note.title }}">Mark read</button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            {{ empty_state('bell-slash', 'No notifications', 'We will tell you here when something needs your attention.') }}
+        {% endif %}
+    </div>
+</div>
+
+{% if pagination.pages > 1 %}
+    <nav class="mt-3" aria-label="Notification pages">
+        <ul class="pagination">
+            <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+                <a class="page-link" href="{{ url_for('notifications.index', page=pagination.prev_num) if pagination.has_prev else '#' }}"{% if not pagination.has_prev %} aria-disabled="true" tabindex="-1"{% endif %}>Previous</a>
+            </li>
+            <li class="page-item disabled"><span class="page-link">Page {{ pagination.page }} of {{ pagination.pages }}</span></li>
+            <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+                <a class="page-link" href="{{ url_for('notifications.index', page=pagination.next_num) if pagination.has_next else '#' }}"{% if not pagination.has_next %} aria-disabled="true" tabindex="-1"{% endif %}>Next</a>
+            </li>
+        </ul>
+    </nav>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,46 @@
+{#- Accessible form field (M4-S1): label, optional icon prefix, help text and error message,
+    all linked through aria-describedby. Extra keyword arguments become input attributes
+    (e.g. maxlength=64, autocomplete='email', placeholder=...); pass True for boolean attributes.
+    Usage:
+      {% from 'components/forms.html' import form_field %}
+      {{ form_field('email', 'Email', type='email', value=form.email, required=True, maxlength=120,
+                    help='We never share it.', error=errors.email) }}
+    type='textarea' renders a <textarea>. Selects stay hand-written (options vary too much).
+-#}
+{% macro form_field(name, label, type='text', value=None, id=None, help=None, error=None, required=False,
+                    optional_hint=False, icon=None, wrapper_class='mb-3', label_class='form-label') -%}
+{%- set fid = id or name -%}
+{%- set described = [] -%}
+{%- if help %}{% set _ = described.append(fid ~ '-help') %}{% endif -%}
+{%- if error %}{% set _ = described.append(fid ~ '-error') %}{% endif -%}
+<div class="{{ wrapper_class }}">
+    <label for="{{ fid }}" class="{{ label_class }}">{{ label }}{% if optional_hint %} <span class="text-muted small">(optional)</span>{% endif %}</label>
+    {%- if icon %}
+    <div class="input-group{% if error %} has-validation{% endif %}">
+        <span class="input-group-text" aria-hidden="true"><i class="bi bi-{{ icon }}" aria-hidden="true"></i></span>
+    {%- endif %}
+    {%- if type == 'textarea' %}
+    <textarea class="form-control{% if error %} is-invalid{% endif %}" id="{{ fid }}" name="{{ name }}"
+              {%- if required %} required{% endif %}
+              {%- if error %} aria-invalid="true"{% endif %}
+              {%- if described %} aria-describedby="{{ described|join(' ') }}"{% endif %}
+              {%- for k, v in kwargs|dictsort %}{% if v is sameas true %} {{ k|replace('_', '-') }}{% elif v is not none and v is not sameas false %} {{ k|replace('_', '-') }}="{{ v }}"{% endif %}{% endfor %}>{{ value if value is not none else '' }}</textarea>
+    {%- else %}
+    <input type="{{ type }}" class="form-control{% if error %} is-invalid{% endif %}" id="{{ fid }}" name="{{ name }}"
+           {%- if value is not none %} value="{{ value }}"{% endif %}
+           {%- if required %} required{% endif %}
+           {%- if error %} aria-invalid="true"{% endif %}
+           {%- if described %} aria-describedby="{{ described|join(' ') }}"{% endif %}
+           {%- for k, v in kwargs|dictsort %}{% if v is sameas true %} {{ k|replace('_', '-') }}{% elif v is not none and v is not sameas false %} {{ k|replace('_', '-') }}="{{ v }}"{% endif %}{% endfor %}>
+    {%- endif %}
+    {%- if error %}
+    <div class="invalid-feedback" id="{{ fid }}-error">{{ error }}</div>
+    {%- endif %}
+    {%- if icon %}
+    </div>
+    {%- endif %}
+    {%- if help %}
+    <div class="form-text" id="{{ fid }}-help">{{ help }}</div>
+    {%- endif %}
+</div>
+{%- endmacro %}

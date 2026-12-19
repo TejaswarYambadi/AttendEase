@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% from 'components/page.html' import empty_state %}
+{% from 'components/table.html' import data_table %}
+{% from 'components/pagination.html' import pager, search_field %}
+{% from 'components/modal.html' import confirm_modal %}
+
+{% block title %}Academic Structure{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('admin.dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Academic</li>
+    </ol>
+</nav>
+
+<header class="page-header">
+    <div>
+        <h1><i class="bi bi-calendar3 me-2" aria-hidden="true"></i>Academic Years &amp; Terms</h1>
+        <p class="page-subtitle">
+            Current term:
+            {% if current_term %}<strong>{{ current_term.label }}</strong>{% else %}<span class="text-warning fw-semibold">not set</span> (students see courses from all open terms){% endif %}
+            &middot; {{ unassigned }} course{{ '' if unassigned == 1 else 's' }} with no term
+        </p>
+    </div>
+    <div class="page-header-actions">
+        <a href="{{ url_for('admin.year_new') }}" class="btn btn-primary">
+            <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> New Academic Year
+        </a>
+    </div>
+</header>
+
+<form method="GET" action="{{ url_for('admin.academic') }}" class="row g-2 mb-3" role="search" aria-label="Search academic years and terms">
+    <div class="col-md-6">
+        {{ search_field(q, placeholder='Search year or term name', label='Search academic years and terms') }}
+    </div>
+    <div class="col-md-2 d-grid">
+        <button type="submit" class="btn btn-secondary"><i class="bi bi-search me-1" aria-hidden="true"></i> Search</button>
+    </div>
+</form>
+
+{% for year in years %}
+<section class="card mb-4" aria-labelledby="year-{{ year.id }}-heading">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h2 class="h5 mb-0 d-inline" id="year-{{ year.id }}-heading">{{ year.name }}</h2>
+            <span class="text-muted small ms-2">{{ year.start_date }} to {{ year.end_date }}</span>
+            {% if year.is_archived %}<span class="badge text-bg-secondary ms-1">Archived</span>{% endif %}
+        </div>
+        <div class="d-flex flex-wrap gap-1" role="group" aria-label="Actions for {{ year.name }}">
+            <a href="{{ url_for('admin.term_new', year_id=year.id) }}" class="btn btn-sm btn-outline-primary" aria-label="Add term to {{ year.name }}">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i> Term
+            </a>
+            <a href="{{ url_for('admin.year_edit', year_id=year.id) }}" class="btn btn-sm btn-outline-secondary" aria-label="Edit {{ year.name }}">
+                <i class="bi bi-pencil-square" aria-hidden="true"></i> Edit
+            </a>
+            <form method="POST" action="{{ url_for('admin.year_toggle_archive', year_id=year.id) }}" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-outline-warning" aria-label="{{ 'Restore' if year.is_archived else 'Archive' }} {{ year.name }}">
+                    {% if year.is_archived %}<i class="bi bi-box-seam" aria-hidden="true"></i> Restore{% else %}<i class="bi bi-archive" aria-hidden="true"></i> Archive{% endif %}
+                </button>
+            </form>
+            <button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete {{ year.name }}"
+                    data-bs-toggle="modal" data-bs-target="#deleteYearModal"
+                    data-confirm-action="{{ url_for('admin.year_delete', year_id=year.id) }}" data-confirm-name="{{ year.name }}">
+                <i class="bi bi-trash" aria-hidden="true"></i> Delete
+            </button>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        {% if year.terms %}
+        {% call data_table('Terms of ' ~ year.name, sticky=False) %}
+            <thead>
+                <tr>
+                    <th scope="col">Term</th>
+                    <th scope="col">Dates</th>
+                    <th scope="col" class="text-end">Courses</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for term in year.terms %}
+                <tr>
+                    <th scope="row" class="fw-normal">{{ term.name }}</th>
+                    <td>{{ term.start_date }} to {{ term.end_date }}</td>
+                    <td class="text-end">{{ course_counts.get(term.id, 0) }}</td>
+                    <td>
+                        {% if term.is_current %}<span class="badge text-bg-success"><i class="bi bi-star-fill me-1" aria-hidden="true"></i>Current</span>{% endif %}
+                        {% if term.is_archived %}<span class="badge text-bg-secondary">Archived</span>{% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <div class="d-inline-flex gap-1" role="group" aria-label="Actions for {{ term.name }}">
+                        {% if not term.is_current and term.is_available %}
+                        <form method="POST" action="{{ url_for('admin.term_make_current', term_id=term.id) }}" class="d-inline">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-sm btn-outline-success" aria-label="Make {{ term.name }} current" data-loading>
+                                <i class="bi bi-star-fill" aria-hidden="true"></i> Make current
+                            </button>
+                        </form>
+                        {% endif %}
+                        <a href="{{ url_for('admin.term_edit', term_id=term.id) }}" class="btn btn-sm btn-outline-secondary" aria-label="Edit {{ term.name }}">
+                            <i class="bi bi-pencil-square" aria-hidden="true"></i> Edit
+                        </a>
+                        <form method="POST" action="{{ url_for('admin.term_toggle_archive', term_id=term.id) }}" class="d-inline">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-sm btn-outline-warning" aria-label="{{ 'Restore' if term.is_archived else 'Archive' }} {{ term.name }}">
+                                {% if term.is_archived %}<i class="bi bi-box-seam" aria-hidden="true"></i> Restore{% else %}<i class="bi bi-archive" aria-hidden="true"></i> Archive{% endif %}
+                            </button>
+                        </form>
+                        <button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete {{ term.name }}"
+                                data-bs-toggle="modal" data-bs-target="#deleteTermModal"
+                                data-confirm-action="{{ url_for('admin.term_delete', term_id=term.id) }}" data-confirm-name="{{ term.label }}">
+                            <i class="bi bi-trash" aria-hidden="true"></i> Delete
+                        </button>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        {% endcall %}
+        {% else %}
+        <p class="text-muted text-center py-3 mb-0">No terms in this year yet.
+            <a href="{{ url_for('admin.term_new', year_id=year.id) }}">Add a term</a></p>
+        {% endif %}
+    </div>
+</section>
+{% else %}
+<div class="card">
+    {% if pagination.page > 1 %}
+    {{ empty_state('calendar3', 'No academic years on this page', 'This page is past the end of the list.', compact=True) }}
+    {% elif q %}
+    {{ empty_state('search', 'No years or terms match this search', action={'href': url_for('admin.academic'), 'label': 'Clear search', 'icon': 'x-lg'}, compact=True) }}
+    {% else %}
+    {{ empty_state('calendar3', 'No academic years yet', 'Create an academic year, add its terms, then make one term current.',
+                   action={'href': url_for('admin.year_new'), 'label': 'New Academic Year', 'icon': 'plus-lg'}) }}
+    {% endif %}
+</div>
+{% endfor %}
+
+{% if pagination.pages > 1 or pagination.page > 1 %}
+<div class="card"><div class="card-body py-2">
+    {{ pager(pagination, 'admin.academic', 'Academic years pages', args={'q': q}, noun='academic years') }}
+</div></div>
+{% endif %}
+
+{% call confirm_modal('deleteYearModal', 'Delete academic year', 'Delete year', icon='trash') %}
+    <p class="mb-0">Delete the academic year <strong data-confirm-slot></strong>? You can only delete a year that has no terms. Otherwise, archive it.</p>
+{% endcall %}
+{% call confirm_modal('deleteTermModal', 'Delete term', 'Delete term', icon='trash') %}
+    <p class="mb-0">Delete the term <strong data-confirm-slot></strong>? You can only delete a term that has no courses. Otherwise, archive it.</p>
+{% endcall %}
+{% endblock %}

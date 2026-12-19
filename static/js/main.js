@@ -16,10 +16,13 @@ document.addEventListener('DOMContentLoaded', function() {
         return new bootstrap.Popover(popoverTriggerEl);
     });
     
-    // Current date for forms
-    const dateInputs = document.querySelectorAll('input[type="date"]');
-    const today = new Date().toISOString().split('T')[0];
-    
+    // Opt-in only: an empty date input marked data-default-today gets today's LOCAL date.
+    // (Filling every empty date input silently narrowed filters such as the audit log.)
+    const dateInputs = document.querySelectorAll('input[type="date"][data-default-today]');
+    const now = new Date();
+    const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'),
+                   String(now.getDate()).padStart(2, '0')].join('-');
+
     dateInputs.forEach(input => {
         if (!input.value) {
             input.value = today;
@@ -90,65 +93,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 // Toggle icon
                 const icon = this.querySelector('i');
                 if (icon) {
-                    icon.classList.toggle('fa-eye');
-                    icon.classList.toggle('fa-eye-slash');
+                    icon.classList.toggle('bi-eye');
+                    icon.classList.toggle('bi-eye-slash');
                 }
             }
         });
     });
-    
-    // Initialize webcam on attendance pages if needed
-    if (document.getElementById('webcam')) {
-        initializeWebcam();
-    }
 });
-
-/**
- * Initializes webcam functionality for attendance pages
- */
-function initializeWebcam() {
-    // Get session ID from data attribute or URL
-    const sessionElement = document.querySelector('[data-session-id]');
-    const sessionId = sessionElement ? sessionElement.dataset.sessionId : null;
-    
-    // Get recognition endpoint
-    const recognitionEndpoint = sessionId ? 
-        `/teacher/session/${sessionId}/face-recognition` : 
-        null;
-    
-    if (recognitionEndpoint) {
-        // Create webcam handler
-        const webcamHandler = new WebcamHandler();
-        
-        // Create face recognition handler
-        const faceRecognition = new FaceRecognition({
-            webcamHandler: webcamHandler,
-            recognitionEndpoint: recognitionEndpoint,
-            recognitionCallback: updateAttendanceTable
-        });
-    }
-}
-
-/**
- * Updates the attendance table when a student is recognized
- * @param {Object} data - Recognition result data
- */
-function updateAttendanceTable(data) {
-    if (!data || !data.success) return;
-    
-    const studentId = data.student.id;
-    const studentRow = document.getElementById(`student-row-${studentId}`);
-    
-    if (studentRow) {
-        const statusBadge = studentRow.querySelector('.attendance-status');
-        
-        if (statusBadge) {
-            statusBadge.textContent = 'Present';
-            statusBadge.classList.remove('bg-danger', 'bg-warning');
-            statusBadge.classList.add('bg-success');
-        }
-    }
-}
 
 /**
  * Formats a date as a readable string

@@ -1,92 +1,76 @@
-{% extends "layout.html" %}
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header, empty_state %}
 
-{% block title %}Course Enrollment{% endblock %}
+{% block title %}Join a course{% endblock %}
 
 {% block content %}
-<div class="container py-4">
-    <nav aria-label="breadcrumb">
-        <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="{{ url_for('student_dashboard') }}">Dashboard</a></li>
-            <li class="breadcrumb-item active" aria-current="page">Course Enrollment</li>
-        </ol>
-    </nav>
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('student.student_dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Join a course</li>
+    </ol>
+</nav>
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2 class="mb-0"><i class="fas fa-book me-2"></i>Course Enrollment</h2>
-        <a href="{{ url_for('student_dashboard') }}" class="btn btn-outline-secondary">
-            <i class="fas fa-arrow-left me-1"></i> Back to Dashboard
-        </a>
+{% call page_header('Join a course', icon='book',
+                    subtitle=('Showing courses for ' ~ current_term.label) if current_term and current_term.is_available else None) %}
+    <a href="{{ url_for('student.student_dashboard') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1" aria-hidden="true"></i> Back to dashboard
+    </a>
+{% endcall %}
+
+{% if available_courses %}
+    <div class="mb-4" style="max-width: 420px;">
+        <label for="courseSearch" class="form-label">Find courses</label>
+        <div class="input-group">
+            <span class="input-group-text" aria-hidden="true"><i class="bi bi-search" aria-hidden="true"></i></span>
+            <input type="search" id="courseSearch" class="form-control" placeholder="Search courses..." aria-describedby="courseSearchStatus">
+        </div>
+        <div id="courseSearchStatus" class="visually-hidden" role="status" aria-live="polite"></div>
     </div>
-    
-    {% if available_courses %}
-        <div class="row mb-4">
-            <div class="col-md-6 col-lg-4 mx-auto">
-                <div class="card border-0 shadow-sm">
-                    <div class="card-header bg-dark">
-                        <h5 class="mb-0"><i class="fas fa-search me-2"></i>Find Courses</h5>
+
+    <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-4" id="courseContainer">
+        {% for course in available_courses %}
+            <div class="col course-item">
+                <article class="card h-100">
+                    <div class="card-header">
+                        <h2 class="card-title h5 mb-2">{{ course.name }}</h2>
+                        <span class="badge text-bg-secondary">{{ course.code }}</span>
+                        <span class="badge text-bg-info course-term">{% if course.term %}{{ course.term.label }}{% else %}No term set{% endif %}</span>
+                        {% if course.classroom %}<span class="badge border text-body course-room">{{ course.classroom.label }}</span>{% endif %}
                     </div>
-                    <div class="card-body">
-                        <div class="mb-3">
-                            <div class="input-group">
-                                <span class="input-group-text"><i class="fas fa-search"></i></span>
-                                <input type="text" id="courseSearch" class="form-control" placeholder="Search courses...">
-                            </div>
+                    <div class="card-body d-flex flex-column">
+                        <p class="card-text">
+                            {% if course.description %}
+                                {{ course.description }}
+                            {% else %}
+                                <span class="text-muted">No description</span>
+                            {% endif %}
+                        </p>
+
+                        <div class="d-flex justify-content-between align-items-center mt-auto">
+                            <small class="text-muted">Teacher:
+                                <span class="fw-medium">{{ course.teacher.display_name }}</span>
+                            </small>
+                            <form method="POST" action="{{ url_for('student.enroll_courses') }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="course_id" value="{{ course.id }}">
+                                <button type="submit" class="btn btn-sm btn-primary" data-loading aria-label="Join {{ course.name }}">
+                                    <i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i> Join
+                                </button>
+                            </form>
                         </div>
                     </div>
-                </div>
+                </article>
             </div>
-        </div>
-        
-        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4" id="courseContainer">
-            {% for course in available_courses %}
-                <div class="col course-item">
-                    <div class="card h-100 border-0 shadow-sm">
-                        <div class="card-header bg-dark">
-                            <h5 class="card-title mb-0">{{ course.name }}</h5>
-                            <span class="badge bg-secondary">{{ course.code }}</span>
-                        </div>
-                        <div class="card-body">
-                            <p class="card-text">
-                                {% if course.description %}
-                                    {{ course.description }}
-                                {% else %}
-                                    <span class="text-muted">No description available</span>
-                                {% endif %}
-                            </p>
-                            
-                            <div class="d-flex justify-content-between align-items-center">
-                                <div>
-                                    <small class="text-muted">Teacher: 
-                                        <span class="fw-medium">{{ course.teacher.username }}</span>
-                                    </small>
-                                </div>
-                                <form method="POST" action="{{ url_for('enroll_courses') }}">
-                                    <input type="hidden" name="course_id" value="{{ course.id }}">
-                                    <button type="submit" class="btn btn-sm btn-primary">
-                                        <i class="fas fa-sign-in-alt me-1"></i> Enroll
-                                    </button>
-                                </form>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            {% endfor %}
-        </div>
-    {% else %}
-        <div class="card border-0 shadow-sm">
-            <div class="card-body text-center p-5">
-                <div class="mb-3">
-                    <i class="fas fa-book-open text-muted fa-4x"></i>
-                </div>
-                <h4>No courses available</h4>
-                <p class="text-muted">There are no available courses for enrollment at the moment, or you may already be enrolled in all available courses.</p>
-                <a href="{{ url_for('student_dashboard') }}" class="btn btn-primary">
-                    <i class="fas fa-arrow-left me-1"></i> Back to Dashboard
-                </a>
-            </div>
-        </div>
-    {% endif %}
-</div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="card">
+        {{ empty_state('journal-text', 'No courses available',
+                       'There are no courses to join right now, or you have already joined them all.',
+                       action={'href': url_for('student.student_dashboard'), 'label': 'Back to dashboard', 'icon': 'arrow-left'}) }}
+    </div>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
@@ -94,48 +78,46 @@
     document.addEventListener('DOMContentLoaded', function() {
         const courseSearch = document.getElementById('courseSearch');
         const courseItems = document.querySelectorAll('.course-item');
-        
+        const status = document.getElementById('courseSearchStatus');
+
         if (courseSearch) {
             courseSearch.addEventListener('input', function() {
                 const searchValue = this.value.toLowerCase();
-                
+                let visible = 0;
+
                 courseItems.forEach(function(item) {
                     const courseName = item.querySelector('.card-title').textContent.toLowerCase();
                     const courseCode = item.querySelector('.badge').textContent.toLowerCase();
                     const courseDesc = item.querySelector('.card-text').textContent.toLowerCase();
-                    
+
                     if (courseName.includes(searchValue) || courseCode.includes(searchValue) || courseDesc.includes(searchValue)) {
                         item.style.display = '';
+                        visible++;
                     } else {
                         item.style.display = 'none';
                     }
                 });
-                
-                // Check if any courses are visible
-                const visibleCourses = document.querySelectorAll('.course-item[style=""]');
+
                 const courseContainer = document.getElementById('courseContainer');
-                
-                if (visibleCourses.length === 0 && searchValue.length > 0) {
+                let noCoursesMessage = document.getElementById('no-courses-message');
+                if (visible === 0 && searchValue.length > 0) {
                     // No courses found
-                    if (!document.getElementById('no-courses-message')) {
-                        const noCoursesMessage = document.createElement('div');
+                    if (!noCoursesMessage) {
+                        noCoursesMessage = document.createElement('div');
                         noCoursesMessage.id = 'no-courses-message';
-                        noCoursesMessage.className = 'col-12 text-center p-4';
+                        noCoursesMessage.className = 'col-12 empty-state empty-state-compact';
                         noCoursesMessage.innerHTML = `
-                            <div class="mb-3">
-                                <i class="fas fa-search text-muted fa-3x"></i>
-                            </div>
-                            <h5>No courses found</h5>
-                            <p class="text-muted">Try a different search term</p>
+                            <span class="empty-state-icon" aria-hidden="true"><i class="bi bi-search" aria-hidden="true"></i></span>
+                            <p class="empty-state-title">No courses found</p>
+                            <p class="empty-state-body mb-0">Try a different word</p>
                         `;
                         courseContainer.appendChild(noCoursesMessage);
                     }
-                } else {
-                    // Remove no courses message if it exists
-                    const noCoursesMessage = document.getElementById('no-courses-message');
-                    if (noCoursesMessage) {
-                        noCoursesMessage.remove();
-                    }
+                } else if (noCoursesMessage) {
+                    noCoursesMessage.remove();
+                }
+                if (status) {
+                    status.textContent = searchValue ? visible + ' course' + (visible === 1 ? '' : 's') + ' found' : '';
                 }
             });
         }

@@ -1,0 +1,51 @@
+{% extends "setup/_layout.html" %}
+{% from 'components/job.html' import job_progress %}
+{% block title %}Setup - Face recognition{% endblock %}
+{% block setup_title %}Use the camera for attendance? (optional){% endblock %}
+{% block setup_body %}
+<p>Let teachers take attendance with the camera. Students will still be able to be marked by hand at any time.</p>
+<p class="text-muted">You can turn this on now or later from <strong>Admin › System</strong>.</p>
+
+<ul class="list-unstyled mb-3">
+    <li class="mb-1">
+        {%- if state.key_source and state.models_ok %}
+        <i class="bi bi-check-circle-fill text-success me-1" aria-hidden="true"></i>Face recognition is ready
+        {%- elif state.models_ok %}
+        <i class="bi bi-dash-circle me-1" aria-hidden="true"></i>Almost ready: click <strong>Turn on</strong> to finish
+        {%- else %}
+        <i class="bi bi-dash-circle me-1" aria-hidden="true"></i>Not turned on yet (needs a one-time download of about 39 MB)
+        {%- endif %}
+    </li>
+</ul>
+
+{%- if state.job and state.job.state == 'running' %}
+{{ job_progress(url_for('setup.job_status', job_id=state.job.id), state.job, 'Setting up face recognition') }}
+{%- elif state.job and state.job.state == 'error' %}
+<div class="alert alert-danger" role="alert"><i class="bi bi-x-circle-fill me-1" aria-hidden="true"></i>{{ state.job.error }}</div>
+{%- endif %}
+
+<details class="small text-muted mt-3 mb-3">
+    <summary>Technical details (for your IT team)</summary>
+    <p class="mt-2 mb-0">Downloads two OpenCV Zoo model files (about 39 MB, checked against pinned SHA-256 hashes)
+    into <code>instance/models</code>, and creates the encryption key for face data. The key is kept in the database
+    for now; for production, set <code>FACE_DATA_KEY</code> in the environment instead (see Admin › System).</p>
+</details>
+
+<form method="POST" action="{{ url_for('setup.face') }}" class="d-flex flex-wrap gap-2 justify-content-end">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {%- if not (state.key_source and state.models_ok) %}
+    <button type="submit" name="action" value="skip" class="btn btn-outline-secondary">
+        <i class="bi bi-skip-forward me-1" aria-hidden="true"></i>Skip for now
+    </button>
+    <button type="submit" name="action" value="enable" class="btn btn-primary" data-loading
+            {%- if state.job and state.job.state == 'running' %} disabled{% endif %}>
+        <i class="bi bi-cloud-download me-1" aria-hidden="true"></i>{{ 'Try again' if state.job and state.job.state == 'error' else 'Turn on' }}
+    </button>
+    {%- else %}
+    <button type="submit" name="action" value="skip" class="btn btn-primary">
+        <i class="bi bi-arrow-right me-1" aria-hidden="true"></i>Continue
+    </button>
+    {%- endif %}
+</form>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/jobs.js') }}"></script>{% endblock %}

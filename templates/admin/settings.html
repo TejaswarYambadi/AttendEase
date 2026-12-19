@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header %}
+{% from 'components/forms.html' import form_field %}
+
+{% block title %}Attendance Settings{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('admin.dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Settings</li>
+    </ol>
+</nav>
+
+{{ page_header('Attendance settings', icon='sliders') }}
+
+<div class="row">
+    <div class="col-lg-7">
+        <div class="card">
+            <form method="POST" action="{{ url_for('admin.settings') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="card-body">
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" role="switch" id="late_counts_as_present"
+                               name="late_counts_as_present" aria-describedby="late_counts_as_present-help"
+                               {% if form.late_counts_as_present %}checked{% endif %}>
+                        <label class="form-check-label" for="late_counts_as_present">Count late as present</label>
+                        <div class="form-text" id="late_counts_as_present-help">When off, only "Present" counts towards a student's attendance %.</div>
+                    </div>
+                    {{ form_field('low_attendance_threshold', 'Minimum attendance (%)', type='number',
+                                  value=form.low_attendance_threshold, required=True, min=1, max=100, step=1,
+                                  help='Students below this % in a course are shown to their teacher, and get a notice in the app after each class of that course.') }}
+                    <p class="text-muted small mb-0">
+                        Attendance % only counts classes from the day a student joined the course, and only students
+                        still in the course. Changes apply right away everywhere and are saved in the activity log.
+                    </p>
+                </div>
+                <div class="card-footer d-flex justify-content-end gap-2">
+                    <a href="{{ url_for('admin.dashboard') }}" class="btn btn-secondary">Cancel</a>
+                    <button type="submit" class="btn btn-primary" data-loading>Save settings</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,35 @@
+{#- Confirmation dialog that submits a CSRF-protected POST (M4-S1).
+    The body comes from the caller. Two ways to point it at a target:
+      1. Generic: give each trigger data-bs-toggle="modal" data-bs-target="#id"
+         data-confirm-action="<url>" and optionally data-confirm-name="<text>"; ui.js copies the
+         action onto the form and the name into the element marked data-confirm-slot.
+      2. Page script: pass form_id and set form.action yourself (kept for existing pages' ids).
+    Usage:
+      {% from 'components/modal.html' import confirm_modal %}
+      {% call confirm_modal('deleteCourseModal', 'Confirm deletion', 'Delete course', form_id='deleteCourseForm') %}
+        <p>Delete "<span data-confirm-slot></span>"?</p>
+      {% endcall %}
+-#}
+{% macro confirm_modal(id, title, confirm_label, confirm_class='btn-danger', action=None, form_id=None,
+                       icon='exclamation-triangle', icon_class='text-danger', cancel_label='Cancel') -%}
+<div class="modal fade" id="{{ id }}" tabindex="-1" aria-labelledby="{{ id }}Label" aria-hidden="true" data-confirm-modal>
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="{{ id }}Label">{% if icon %}<i class="bi bi-{{ icon }} me-2 {{ icon_class }}" aria-hidden="true"></i>{% endif %}{{ title }}</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST"{% if form_id %} id="{{ form_id }}"{% endif %}{% if action %} action="{{ action }}"{% endif %}>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-body">
+                    {{ caller() }}
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ cancel_label }}</button>
+                    <button type="submit" class="btn {{ confirm_class }}" data-loading>{{ confirm_label }}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{%- endmacro %}

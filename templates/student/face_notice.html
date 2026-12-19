@@ -1,0 +1,50 @@
+{#- Biometric information notice shown before face enrollment (M3-S2).
+    Version: 2026-12-v1. When this text changes in substance, bump
+    services.face_enrollment.NOTICE_VERSION so students consent to the new text.
+    Avoid claims about accuracy, security or liveness. -#}
+<div class="face-notice" data-notice-version="{{ notice_version }}">
+    <h5 class="mb-3">Before you start: how we use your face data</h5>
+
+    <h6>What we keep</h6>
+    <p>
+        The camera takes {{ samples_required }} pictures of your face. Each picture is turned into
+        a set of numbers that describes your face (your "face data"). We keep only this face data,
+        locked (encrypted) in the AttendEase database. We do not keep the pictures: they are used
+        once and then thrown away. If you start but do not finish, anything saved so far is deleted
+        after {{ draft_ttl_minutes }} minutes.
+    </p>
+
+    <h6>Why</h6>
+    <p>
+        Your face data is used only to recognise you when a teacher takes attendance with the
+        camera in your classes, and to check that the same face is not added to two accounts.
+    </p>
+
+    <h6>How long we keep it</h6>
+    <p>
+        Until you turn off face attendance on this page. Copies can stay in database backups until
+        those backups are replaced.
+    </p>
+
+    <h6>Who can see it</h6>
+    <p>
+        No one can look at your face data in the app. Teachers only see whether you have set up
+        face attendance (yes or no). The people who run the school's server and database can reach
+        the locked data as part of running the system.
+    </p>
+
+    <h6>How to turn it off</h6>
+    <p>
+        Click "Turn off face attendance and delete my face data" on this page at any time. Your face
+        data, and anything saved from an unfinished setup, is deleted right away. You can set it up again later
+        if you change your mind.
+    </p>
+
+    <h6>It's your choice</h6>
+    <p class="mb-2">
+        You do not have to use face attendance. Your teacher can always mark you by hand, and saying
+        no does not affect your attendance record.
+    </p>
+
+    <p class="text-muted small mb-0">Notice version {{ notice_version }}</p>
+</div>

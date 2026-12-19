@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header %}
+{% from 'components/forms.html' import form_field %}
+
+{% block title %}{% if term %}Edit Term{% else %}New Term{% endif %}{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('admin.dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('admin.academic') }}">Academic</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{% if term %}Edit Term{% else %}New Term{% endif %}</li>
+    </ol>
+</nav>
+
+{{ page_header('Edit Term' if term else 'New Term', subtitle=year.name ~ ' (' ~ year.start_date ~ ' to ' ~ year.end_date ~ ')', icon='calendar-week') }}
+
+<div class="row">
+    <div class="col-lg-7">
+        <div class="card">
+            <form method="POST" action="{{ url_for('admin.term_edit', term_id=term.id) if term else url_for('admin.term_new', year_id=year.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="card-body">
+                    {{ form_field('name', 'Name', value=form.name, required=True, maxlength=50, placeholder='e.g. Semester 1') }}
+                    <div class="row">
+                        <div class="col-sm-6">
+                            {{ form_field('start_date', 'Start date', type='date', value=form.start_date, required=True,
+                                          min=year.start_date, max=year.end_date, aria_describedby='term-dates-help') }}
+                        </div>
+                        <div class="col-sm-6">
+                            {{ form_field('end_date', 'End date', type='date', value=form.end_date, required=True,
+                                          min=year.start_date, max=year.end_date, aria_describedby='term-dates-help') }}
+                        </div>
+                    </div>
+                    <div class="form-text" id="term-dates-help">Dates must fall inside the academic year.</div>
+                </div>
+                <div class="card-footer d-flex justify-content-end gap-2">
+                    <a href="{{ url_for('admin.academic') }}" class="btn btn-secondary">Cancel</a>
+                    <button type="submit" class="btn btn-primary" data-loading>{% if term %}Save Changes{% else %}Create Term{% endif %}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

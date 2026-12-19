@@ -1,0 +1,29 @@
+{% extends "setup/_layout.html" %}
+{% from 'components/forms.html' import form_field %}
+{% block title %}Setup - Administrator{% endblock %}
+{% block setup_title %}Create the administrator{% endblock %}
+{% block setup_body %}
+{%- if errors %}
+<div class="alert alert-danger" role="alert">
+    <ul class="mb-0">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+</div>
+{%- endif %}
+<p>This is your main account. You'll use it to add teachers, students and courses.</p>
+<form method="POST" action="{{ url_for('setup.admin') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {{ form_field('username', 'Username', icon='person', value=form.username, required=True, minlength=3, maxlength=64,
+                  pattern='[A-Za-z0-9_.\\-]{3,64}', autocomplete='username',
+                  help='Letters and numbers, at least 3 characters.') }}
+    {{ form_field('email', 'Email address', type='email', icon='envelope', value=form.email, required=True,
+                  maxlength=120, autocomplete='email') }}
+    {{ form_field('password', 'Password', type='password', icon='lock', required=True, minlength=10,
+                  autocomplete='new-password', help='At least 10 characters, with letters and numbers.') }}
+    {{ form_field('confirm_password', 'Confirm password', type='password', icon='lock', required=True,
+                  autocomplete='new-password', wrapper_class='mb-4') }}
+    <div class="d-grid">
+        <button type="submit" class="btn btn-primary" data-loading data-loading-text="Creating">
+            <i class="bi bi-check2-circle me-2" aria-hidden="true"></i>Create account and finish
+        </button>
+    </div>
+</form>
+{% endblock %}

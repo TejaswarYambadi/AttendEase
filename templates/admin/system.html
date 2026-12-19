@@ -1,0 +1,271 @@
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header %}
+{% from 'components/table.html' import data_table %}
+{% from 'components/modal.html' import confirm_modal %}
+{% from 'components/forms.html' import form_field %}
+{% from 'components/job.html' import job_progress %}
+
+{% block title %}System{% endblock %}
+
+{%- macro state_badge(ok, ok_text, bad_text) -%}
+<span class="badge {{ 'text-bg-success' if ok else 'text-bg-danger' }}"><i class="bi bi-{{ 'check-circle-fill' if ok else 'x-circle-fill' }} me-1" aria-hidden="true"></i>{{ ok_text if ok else bad_text }}</span>
+{%- endmacro %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('admin.dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item active" aria-current="page">System</li>
+    </ol>
+</nav>
+
+{{ page_header('System', subtitle='Database, backups and face recognition settings.', icon='hdd-stack') }}
+
+<div class="row g-4">
+    {#- ------------------------------------------------------------ Database #}
+    <div class="col-xl-6">
+        <section class="card h-100" aria-labelledby="db-heading">
+            <div class="card-header"><h2 class="h5 mb-0" id="db-heading"><i class="bi bi-database me-2" aria-hidden="true"></i>Database</h2></div>
+            <div class="card-body">
+                <dl class="row mb-3">
+                    <dt class="col-sm-5">Status</dt>
+                    <dd class="col-sm-7">
+                        {%- if migrations.error %}
+                        <span class="badge text-bg-danger"><i class="bi bi-x-circle-fill me-1" aria-hidden="true"></i>Could not check the database</span>
+                        {%- elif migrations.unstamped %}
+                        <span class="badge text-bg-warning"><i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>Needs a one-time setup by your IT team</span>
+                        {%- elif migrations.pending %}
+                        <span class="badge text-bg-warning"><i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>{{ migrations.pending|length }} update(s) waiting</span>
+                        {%- else %}
+                        {{ state_badge(true, 'Up to date', '') }}
+                        {%- endif %}
+                    </dd>
+                </dl>
+
+                {%- if migrations.pending %}
+                {%- if engine == 'sqlite' %}
+                <p class="small">A database update is ready. A backup is made first.</p>
+                <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#migrateModal">
+                    <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Update the database
+                </button>
+                {%- else %}
+                <p class="small mb-0">A database update is ready. Ask your IT team to install it (see the technical details below).</p>
+                {%- endif %}
+                {%- elif migrations.unstamped %}
+                <p class="small mb-0">Ask your IT team to finish setting up this database (see the technical details below).</p>
+                {%- endif %}
+
+                <details class="small text-muted mt-3">
+                    <summary>Technical details (for your IT team)</summary>
+                    <dl class="row mt-2 mb-2">
+                        <dt class="col-sm-5">Engine</dt>
+                        <dd class="col-sm-7">{{ 'SQLite' if engine == 'sqlite' else ('PostgreSQL' if engine == 'postgresql' else engine) }}{% if sqlite_file %} ({{ sqlite_file }}){% endif %}</dd>
+                        <dt class="col-sm-5">Current migration</dt>
+                        <dd class="col-sm-7"><code>{{ migrations.current|join(', ') or 'none' }}</code></dd>
+                        <dt class="col-sm-5">Latest (head)</dt>
+                        <dd class="col-sm-7"><code>{{ migrations.head|join(', ') or 'unknown' }}</code></dd>
+                        {%- if migrations.error %}
+                        <dt class="col-sm-5">Error</dt>
+                        <dd class="col-sm-7">{{ migrations.error }}</dd>
+                        {%- endif %}
+                    </dl>
+                    {%- if migrations.pending %}
+                    <p class="mb-1">Pending migrations:</p>
+                    <ul>
+                        {%- for rev, doc in migrations.pending %}<li><code>{{ rev }}</code> {{ doc }}</li>{% endfor %}
+                    </ul>
+                    {%- if engine != 'sqlite' %}
+                    <p class="mb-1">Migrations are not applied from the web on {{ engine }}. Back up first, then run on the server:</p>
+                    <pre class="mb-2"><code>pg_dump --format=custom --file=attendease-backup.dump "$DATABASE_URL"
+flask db upgrade</code></pre>
+                    {%- endif %}
+                    {%- elif migrations.unstamped %}
+                    <p>This database was created before migrations existed. Adopt it once (after a backup) with
+                        <code>flask db stamp 0001_baseline</code>; see docs/DATABASE.md.</p>
+                    {%- endif %}
+
+                    <p class="mb-1">Rows per table:</p>
+                    {% call data_table('Rows per table', classes='table-sm', sticky=False) %}
+                        <thead><tr><th scope="col">Table</th><th scope="col" class="text-end">Rows</th></tr></thead>
+                        <tbody>
+                        {%- for name, n in counts %}
+                            <tr><td><code>{{ name }}</code></td><td class="text-end">{{ n if n is not none else 'missing' }}</td></tr>
+                        {%- endfor %}
+                        </tbody>
+                    {% endcall %}
+                </details>
+            </div>
+        </section>
+    </div>
+
+    {#- ------------------------------------------------------------ Backups + institution #}
+    <div class="col-xl-6">
+        <section class="card mb-4" aria-labelledby="backup-heading">
+            <div class="card-header"><h2 class="h5 mb-0" id="backup-heading"><i class="bi bi-download me-2" aria-hidden="true"></i>Backups</h2></div>
+            <div class="card-body">
+                {%- if engine == 'sqlite' and sqlite_file %}
+                <p class="small">Download a full copy of all your data. The app keeps working while you do this.
+                    The file holds every account, attendance record and face data{% if key and key.in_database %}, plus the key that unlocks the face data{% endif %}.
+                    Keep it somewhere safe.</p>
+                <form method="POST" action="{{ url_for('admin_system.system_backup') }}" class="mb-3">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-outline-primary"><i class="bi bi-download me-1" aria-hidden="true"></i>Download backup</button>
+                </form>
+                <p class="small text-muted mb-2">A backup is also made automatically before every database update (the newest {{ backup_keep }} are kept).</p>
+                {%- if backups %}
+                <ul class="small mb-0">
+                    {%- for b in backups %}<li><code>{{ b.name }}</code> &middot; {{ (b.size / 1024)|round(1) }} KB</li>{% endfor %}
+                </ul>
+                {%- else %}
+                <p class="small mb-0">No automatic backups yet.</p>
+                {%- endif %}
+                <details class="small text-muted mt-3">
+                    <summary>Technical details (for your IT team)</summary>
+                    <p class="mt-2 mb-0">The download is a consistent SQLite online backup. Automatic backups are kept in
+                        <code>instance/backups</code>.</p>
+                </details>
+                {%- else %}
+                <p class="small mb-0">Backups can't be downloaded here for this kind of database. Ask your IT team to back it up.</p>
+                <details class="small text-muted mt-3">
+                    <summary>Technical details (for your IT team)</summary>
+                    <p class="mt-2 mb-0">Web backups work for a file-based SQLite database only. For PostgreSQL use
+                        <code>pg_dump</code> or your provider's snapshots (for example RDS automated backups).</p>
+                </details>
+                {%- endif %}
+            </div>
+        </section>
+
+        <section class="card" aria-labelledby="school-heading">
+            <div class="card-header"><h2 class="h5 mb-0" id="school-heading"><i class="bi bi-building me-2" aria-hidden="true"></i>School</h2></div>
+            <form method="POST" action="{{ url_for('admin_system.system_school') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="card-body">
+                    {{ form_field('school_name', 'School name', value=school_name, required=True, maxlength=school_name_max,
+                                  autocomplete='organization', wrapper_class='mb-0') }}
+                </div>
+                <div class="card-footer d-flex justify-content-end">
+                    <button type="submit" class="btn btn-primary" data-loading>Save</button>
+                </div>
+            </form>
+        </section>
+    </div>
+
+    {#- ------------------------------------------------------------ Face models #}
+    <div class="col-xl-6">
+        <section class="card h-100" aria-labelledby="models-heading">
+            <div class="card-header"><h2 class="h5 mb-0" id="models-heading"><i class="bi bi-cpu me-2" aria-hidden="true"></i>Face recognition files</h2></div>
+            <div class="card-body">
+                <p class="small">{{ face_status.message }}</p>
+                <ul class="list-unstyled small">
+                    {%- for name, state, size in models.files %}
+                    <li class="mb-1"><code>{{ name }}</code>
+                        {{ state_badge(state == 'ok', 'Ready', 'Missing' if state == 'missing' else 'Damaged') }}</li>
+                    {%- endfor %}
+                </ul>
+                {%- if models.job %}
+                {{ job_progress(url_for('admin_system.job_status', job_id=models.job.id), models.job, 'Downloading face recognition files') }}
+                {%- endif %}
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <form method="POST" action="{{ url_for('admin_system.models_download') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-primary" data-loading{% if models.job %} disabled{% endif %}>
+                            <i class="bi bi-cloud-download me-1" aria-hidden="true"></i>Download or repair
+                        </button>
+                    </form>
+                    <form method="POST" action="{{ url_for('admin_system.models_verify') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-outline-secondary" data-loading>
+                            <i class="bi bi-shield-check me-1" aria-hidden="true"></i>Check files
+                        </button>
+                    </form>
+                </div>
+                <details class="small text-muted mt-3 mb-0">
+                    <summary>Technical details (for your IT team)</summary>
+                    <p class="mt-2 mb-0">Downloaded over HTTPS from OpenCV Zoo (about 39 MB) and accepted only if
+                        the SHA-256 matches the pinned value; a bad download is discarded. Models are files under
+                        <code>instance/models</code>, not database rows, because OpenCV loads them from disk.</p>
+                </details>
+            </div>
+        </section>
+    </div>
+
+    {#- ------------------------------------------------------------ Face data key #}
+    <div class="col-xl-6">
+        <section class="card h-100" aria-labelledby="key-heading">
+            <div class="card-header"><h2 class="h5 mb-0" id="key-heading"><i class="bi bi-key me-2" aria-hidden="true"></i>Face data key</h2></div>
+            <div class="card-body">
+                {%- if key is none %}
+                <p class="small mb-0">We couldn't check the key. The database may need an update.</p>
+                {%- else %}
+                <p class="small">This key locks the stored face data. Without it, nobody (not even the app) can read that data.</p>
+                <p class="mb-2">Status:
+                    {%- if key.source and key.valid %} {{ state_badge(true, key.label, '') }}
+                    {%- elif key.source %} <span class="badge text-bg-danger"><i class="bi bi-x-circle-fill me-1" aria-hidden="true"></i>{{ key.label }}, but the key is not valid</span>
+                    {%- else %} {{ state_badge(false, '', 'Missing') }}{% endif %}
+                </p>
+                <p class="small">Face data stored: {{ key.templates }} student(s), {{ key.drafts }} unfinished face setup(s).</p>
+
+                {%- if key.source != 'environment' %}
+                <button type="button" class="btn btn-primary mb-3" data-bs-toggle="modal" data-bs-target="#keyModal"
+                        {%- if key.templates or key.drafts %} disabled aria-describedby="key-locked-help"{% endif %}>
+                    <i class="bi bi-key me-1" aria-hidden="true"></i>{{ 'Replace key' if key.in_database else 'Create key' }}
+                </button>
+                {%- if key.templates or key.drafts %}
+                <p class="small text-muted" id="key-locked-help">You can't replace the key while face data is stored: the old face data would become unreadable.</p>
+                {%- endif %}
+                {%- endif %}
+
+                {%- if key.source == 'environment' and key.in_database %}
+                <p class="small">An old copy of the key is still in the database. Your IT team can remove it once the server's own copy is confirmed.</p>
+                <button type="button" class="btn btn-outline-danger mb-3" data-bs-toggle="modal" data-bs-target="#moveKeyModal">
+                    <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>Move key out of database
+                </button>
+                {%- endif %}
+
+                <div class="alert alert-warning small mb-0" role="note">
+                    <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>
+                    <strong>Important:</strong> while the key is kept in the database, anyone with a copy of the database or a
+                    backup can read the face data. That is fine for testing; before real use, ask your IT team to move the key
+                    to the server. The key is never shown, and if it is lost, all face data becomes unreadable.
+                </div>
+                <details class="small text-muted mt-3 mb-0">
+                    <summary>Technical details (for your IT team)</summary>
+                    <p class="mt-2 mb-0">Face templates are encrypted with this key. Storing it in the same database is accepted for the
+                        SQLite / development phase only. For production, set <code>FACE_DATA_KEY</code> in the environment or a
+                        secrets manager (for example AWS Secrets Manager) to the same key, restart, then use
+                        <em>Move key out of database</em>; this page then shows "Kept on the server".</p>
+                </details>
+                {%- endif %}
+            </div>
+        </section>
+    </div>
+</div>
+
+{%- if migrations.pending and engine == 'sqlite' %}
+{% call confirm_modal('migrateModal', 'Update the database', 'Back up and update', confirm_class='btn-primary',
+                      action=url_for('admin_system.system_migrate'), icon='arrow-repeat', icon_class='text-primary') %}
+    <p>A backup is made first, then {{ migrations.pending|length }} update(s) are installed. Updates add new things
+        and don't delete your data. If an update can't run safely, it stops and changes nothing.</p>
+    <p class="mb-0">People using the app may see errors for a few seconds.</p>
+{% endcall %}
+{%- endif %}
+
+{%- if key and key.source != 'environment' and not key.templates and not key.drafts %}
+{% call confirm_modal('keyModal', 'Create face data key', 'Create key', confirm_class='btn-primary',
+                      action=url_for('admin_system.face_key_generate'), icon='key', icon_class='text-primary') %}
+    <p>A new random key is made and saved in the database. It is never shown.</p>
+    <p class="mb-0">Before real use, your IT team should move it to the server (see the note on the page).</p>
+{% endcall %}
+{%- endif %}
+
+{%- if key and key.source == 'environment' and key.in_database %}
+{% call confirm_modal('moveKeyModal', 'Move key out of database', 'Remove database copy',
+                      action=url_for('admin_system.face_key_remove_db_copy')) %}
+    <p>The copy in the database is deleted only if the server's own key works and can read the stored face data.
+        If not, nothing changes.</p>
+    <p class="mb-0">Make sure the server's key is kept safe: after this it is the only copy.</p>
+{% endcall %}
+{%- endif %}
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/jobs.js') }}"></script>{% endblock %}

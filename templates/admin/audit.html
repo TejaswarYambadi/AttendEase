@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header, empty_state %}
+{% from 'components/table.html' import data_table %}
+{% from 'components/pagination.html' import pager %}
+
+{% block title %}Activity log{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('admin.dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Activity log</li>
+    </ol>
+</nav>
+
+{% call page_header('Activity log', icon='card-checklist') %}
+    <a href="{{ url_for('admin.audit_export', **link_args) }}" class="btn btn-outline-primary">
+        <i class="bi bi-filetype-csv me-1" aria-hidden="true"></i> Export CSV
+    </a>
+{% endcall %}
+
+<form method="GET" action="{{ url_for('admin.audit_log') }}" class="row g-2 mb-3" role="search" aria-label="Filter activity">
+    <div class="col-md-2">
+        <label for="actor" class="form-label small mb-0">Who (username)</label>
+        <input type="text" class="form-control" id="actor" name="actor" value="{{ filters.actor }}" maxlength="64">
+    </div>
+    <div class="col-md-3">
+        <label for="action" class="form-label small mb-0">What happened (starts with)</label>
+        <input type="text" class="form-control" id="action" name="action" value="{{ filters.action }}" maxlength="64"
+               placeholder="e.g. attendance.">
+    </div>
+    <div class="col-md-2">
+        <label for="target_type" class="form-label small mb-0">Type of item</label>
+        <select class="form-select" id="target_type" name="target_type">
+            <option value="">Any</option>
+            {% for t in target_types %}
+            <option value="{{ t }}" {% if t == filters.target_type %}selected{% endif %}>{{ t }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label for="date_from" class="form-label small mb-0">From</label>
+        <input type="date" class="form-control" id="date_from" name="date_from" value="{{ filters.date_from }}">
+    </div>
+    <div class="col-md-2">
+        <label for="date_to" class="form-label small mb-0">To</label>
+        <input type="date" class="form-control" id="date_to" name="date_to" value="{{ filters.date_to }}">
+    </div>
+    <div class="col-md-1 d-grid align-self-end">
+        <button type="submit" class="btn btn-secondary" title="Filter" aria-label="Filter"><i class="bi bi-search" aria-hidden="true"></i></button>
+    </div>
+</form>
+
+<div class="card">
+    <div class="card-body p-0">
+        {% if rows %}
+        {% call data_table('Activity, newest first, page ' ~ pagination.page ~ ' of ' ~ pagination.pages) %}
+            <thead>
+                <tr>
+                    <th scope="col">Time</th>
+                    <th scope="col">Who</th>
+                    <th scope="col">What happened</th>
+                    <th scope="col">On</th>
+                    <th scope="col">IP address</th>
+                    <th scope="col">Details</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                <tr>
+                    <th scope="row" class="fw-normal text-nowrap">
+                        {{ row.created_at|local_time }}
+                    </th>
+                    <td>{% if row.actor %}{{ row.actor }}{% elif row.entry.actor_id %}#{{ row.entry.actor_id }}{% else %}<span class="text-muted">-</span>{% endif %}</td>
+                    <td><code>{{ row.entry.action }}</code></td>
+                    <td>{% if row.entry.target_type %}{{ row.entry.target_type }}{% if row.entry.target_id %} #{{ row.entry.target_id }}{% endif %}{% else %}<span class="text-muted">-</span>{% endif %}</td>
+                    <td class="small">{{ row.entry.ip or '' }}</td>
+                    <td class="small">
+                        {% for key, value in row.details|dictsort %}
+                        <div><span class="text-muted">{{ key }}:</span> {{ value }}</div>
+                        {% endfor %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        {% endcall %}
+        {% elif pagination.page > 1 %}
+            {{ empty_state('card-checklist', 'No activity on this page', 'This page is past the end of the list.', compact=True) }}
+        {% else %}
+            {{ empty_state('card-checklist', 'No activity matches these filters', action={'href': url_for('admin.audit_log'), 'label': 'Clear filters', 'icon': 'x-lg'}, compact=True) }}
+        {% endif %}
+    </div>
+    {% if pagination.pages > 1 or pagination.page > 1 %}
+    <div class="card-footer">
+        {{ pager(pagination, 'admin.audit_log', 'Activity log pages', args=link_args, noun='entries') }}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+

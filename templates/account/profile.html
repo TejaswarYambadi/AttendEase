@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header %}
+{% from 'components/forms.html' import form_field %}
+
+{% block title %}Account settings{% endblock %}
+
+{% block content %}
+{% call page_header('Account settings', subtitle='Your name, email and password.', icon='person-gear') %}
+    <a href="{{ url_for('account.password') }}" class="btn btn-outline-primary">
+        <i class="bi bi-key me-1" aria-hidden="true"></i> Change password
+    </a>
+{% endcall %}
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        <section class="card" aria-labelledby="profile-heading">
+            <div class="card-header">
+                <h2 class="h5 mb-0" id="profile-heading"><i class="bi bi-person-vcard me-2" aria-hidden="true"></i>Profile</h2>
+            </div>
+            <div class="card-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-5">Username</dt>
+                    <dd class="col-sm-7">{{ current_user.username }}</dd>
+                    <dt class="col-sm-5">Role</dt>
+                    <dd class="col-sm-7">{{ current_user.role|capitalize }}</dd>
+                    <dt class="col-sm-5">Full name</dt>
+                    <dd class="col-sm-7">{{ current_user.full_name or '—' }}</dd>
+                    <dt class="col-sm-5">Email</dt>
+                    <dd class="col-sm-7">{{ current_user.email }}</dd>
+                    <dt class="col-sm-5">Member since</dt>
+                    <dd class="col-sm-7 mb-0">{{ current_user.created_at.strftime('%d %b %Y') if current_user.created_at else '—' }}</dd>
+                </dl>
+            </div>
+        </section>
+    </div>
+
+    <div class="col-lg-7">
+        <section class="card" aria-labelledby="edit-profile-heading">
+            <div class="card-header">
+                <h2 class="h5 mb-0" id="edit-profile-heading"><i class="bi bi-person-lines-fill me-2" aria-hidden="true"></i>Edit profile</h2>
+            </div>
+            <form method="POST" action="{{ url_for('account.profile') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="card-body">
+                    {{ form_field('full_name', 'Full name', value=form.full_name, optional_hint=True, maxlength=100, autocomplete='name',
+                                  help='Teachers see this name in class lists and reports. Leave it empty to use your username.') }}
+                    {{ form_field('email', 'Email', type='email', value=form.email, required=True, maxlength=120, autocomplete='email') }}
+                    {{ form_field('current_password', 'Current password', type='password', required=True, autocomplete='current-password',
+                                  help='Needed to save your changes.', wrapper_class='mb-0') }}
+                </div>
+                <div class="card-footer d-flex justify-content-end">
+                    <button type="submit" class="btn btn-primary" data-loading>Save changes</button>
+                </div>
+            </form>
+        </section>
+    </div>
+</div>
+{% endblock %}

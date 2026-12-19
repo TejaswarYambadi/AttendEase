@@ -1,8 +1,11 @@
-flask>=3.0.0
+﻿flask>=3.0.0
 flask-sqlalchemy>=3.1.1
 flask-login>=0.6.3
+flask-wtf>=1.2  # CSRFProtect
+flask-migrate>=4.0  # Alembic schema migrations
 werkzeug>=3.0.0
 python-dotenv>=1.0.0
 numpy>=1.21.0
 pillow>=9.0.0
-opencv-python>=4.8.0
+opencv-python>=4.8.0,<5  # 5.x removed CascadeClassifier
+cryptography>=42  # Fernet encryption of face embeddings (M3-S1)

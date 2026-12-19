@@ -1,0 +1,225 @@
+/*
+ * AttendEase design tokens (M4-S1).
+ * Raw scales are --ae-*; they are mapped onto Bootstrap's --bs-* variables below so every
+ * Bootstrap component picks them up. Loaded after bootstrap.min.css, before app.css.
+ * Contrast: body/muted/link text and every filled badge/button pair is >= 4.5:1 in both themes.
+ */
+
+:root {
+    /* Neutral scale (slate) */
+    --ae-gray-0: #ffffff;
+    --ae-gray-50: #f8fafc;
+    --ae-gray-100: #f1f5f9;
+    --ae-gray-200: #e2e8f0;
+    --ae-gray-300: #cbd5e1;
+    --ae-gray-400: #94a3b8;
+    --ae-gray-500: #64748b;
+    --ae-gray-600: #475569;
+    --ae-gray-700: #334155;
+    --ae-gray-800: #1e293b;
+    --ae-gray-900: #0f172a;
+    --ae-gray-950: #020617;
+
+    /* Brand: indigo */
+    --ae-indigo-50: #eef2ff;
+    --ae-indigo-100: #e0e7ff;
+    --ae-indigo-200: #c7d2fe;
+    --ae-indigo-300: #a5b4fc;
+    --ae-indigo-600: #4f46e5;
+    --ae-indigo-700: #4338ca;
+    --ae-indigo-800: #3730a3;
+    --ae-indigo-900: #312e81;
+
+    /* Status hues. Fills carry white text (or dark text for warning). */
+    --ae-success: #15803d;
+    --ae-success-strong: #166534;
+    --ae-warning: #f59e0b;
+    --ae-warning-strong: #d97706;
+    --ae-danger: #b91c1c;
+    --ae-danger-strong: #991b1b;
+    --ae-info: #0369a1;
+    --ae-info-strong: #075985;
+
+    /* Spacing: 4 px scale */
+    --ae-space-0: 0;
+    --ae-space-1: 0.25rem;  /* 4 */
+    --ae-space-2: 0.5rem;   /* 8 */
+    --ae-space-3: 0.75rem;  /* 12 */
+    --ae-space-4: 1rem;     /* 16 */
+    --ae-space-5: 1.25rem;  /* 20 */
+    --ae-space-6: 1.5rem;   /* 24 */
+    --ae-space-8: 2rem;     /* 32 */
+    --ae-space-10: 2.5rem;  /* 40 */
+    --ae-space-12: 3rem;    /* 48 */
+    --ae-space-16: 4rem;    /* 64 */
+
+    /* Radius */
+    --ae-radius-sm: 4px;
+    --ae-radius-md: 8px;
+    --ae-radius-lg: 12px;
+    --ae-radius-pill: 999px;
+
+    /* Shadow */
+    --ae-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.08);
+    --ae-shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.06);
+    --ae-shadow-lg: 0 10px 15px -3px rgba(15, 23, 42, 0.10), 0 4px 6px -4px rgba(15, 23, 42, 0.08);
+
+    /* Z-index (Bootstrap: dropdown 1000, sticky 1020, fixed 1030, offcanvas 1045, modal 1055, toast 1090) */
+    --ae-z-topbar: 1020;
+    --ae-z-sidebar: 1030;
+    --ae-z-skip-link: 1100;
+
+    /* Typography: system stack, Inter when installed locally (never downloaded) */
+    --ae-font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif;
+    --ae-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --ae-font-size-xs: 0.75rem;   /* 12 */
+    --ae-font-size-sm: 0.875rem;  /* 14 */
+    --ae-font-size-md: 1rem;      /* 16 */
+    --ae-font-size-lg: 1.25rem;   /* 20 */
+    --ae-font-size-xl: 1.5rem;    /* 24 */
+    --ae-font-size-2xl: 2rem;     /* 32 */
+    --ae-line-height: 1.5;
+
+    /* Layout */
+    --ae-sidebar-width: 248px;
+    --ae-topbar-height: 56px;
+}
+
+/* ---------- Light theme (default) ---------- */
+:root,
+[data-bs-theme="light"] {
+    --ae-surface-app: var(--ae-gray-100);
+    --ae-surface-card: var(--ae-gray-0);
+    --ae-surface-sidebar: var(--ae-gray-0);
+    --ae-surface-hover: var(--ae-gray-100);
+    --ae-nav-active-bg: var(--ae-indigo-50);
+    --ae-nav-active-color: var(--ae-indigo-700);
+    --ae-focus-ring: rgba(79, 70, 229, 0.45);
+
+    --bs-font-sans-serif: var(--ae-font-sans);
+    --bs-font-monospace: var(--ae-font-mono);
+    --bs-body-font-size: var(--ae-font-size-md);
+    --bs-body-line-height: var(--ae-line-height);
+
+    --bs-body-bg: var(--ae-gray-0);
+    --bs-body-bg-rgb: 255, 255, 255;
+    --bs-body-color: var(--ae-gray-900);
+    --bs-body-color-rgb: 15, 23, 42;
+    --bs-emphasis-color: var(--ae-gray-950);
+    --bs-secondary-color: var(--ae-gray-600);           /* .text-muted / .form-text: 7.6:1 on white */
+    --bs-secondary-bg: var(--ae-gray-200);
+    --bs-tertiary-color: var(--ae-gray-600);
+    --bs-tertiary-bg: var(--ae-gray-50);
+    --bs-border-color: var(--ae-gray-200);
+    --bs-border-color-translucent: rgba(15, 23, 42, 0.12);
+    --bs-heading-color: var(--ae-gray-900);
+
+    --bs-primary: var(--ae-indigo-600);
+    --bs-primary-rgb: 79, 70, 229;
+    --bs-primary-text-emphasis: var(--ae-indigo-800);
+    --bs-primary-bg-subtle: var(--ae-indigo-50);
+    --bs-primary-border-subtle: var(--ae-indigo-200);
+    --bs-secondary: var(--ae-gray-600);
+    --bs-secondary-rgb: 71, 85, 105;
+    --bs-success: var(--ae-success);
+    --bs-success-rgb: 21, 128, 61;
+    --bs-success-text-emphasis: #14532d;
+    --bs-success-bg-subtle: #dcfce7;
+    --bs-success-border-subtle: #86efac;
+    --bs-warning: var(--ae-warning);
+    --bs-warning-rgb: 245, 158, 11;
+    --bs-warning-text-emphasis: #78350f;
+    --bs-warning-bg-subtle: #fef3c7;
+    --bs-warning-border-subtle: #fcd34d;
+    --bs-danger: var(--ae-danger);
+    --bs-danger-rgb: 185, 28, 28;
+    --bs-danger-text-emphasis: #7f1d1d;
+    --bs-danger-bg-subtle: #fee2e2;
+    --bs-danger-border-subtle: #fca5a5;
+    --bs-info: var(--ae-info);
+    --bs-info-rgb: 3, 105, 161;
+    --bs-info-text-emphasis: #0c4a6e;
+    --bs-info-bg-subtle: #e0f2fe;
+    --bs-info-border-subtle: #7dd3fc;
+    --bs-light-rgb: 241, 245, 249;
+    --bs-dark-rgb: 30, 41, 59;
+    --bs-secondary-text-emphasis: var(--ae-gray-700);
+    --bs-secondary-bg-subtle: var(--ae-gray-100);
+    --bs-secondary-border-subtle: var(--ae-gray-300);
+
+    --bs-link-color: var(--ae-indigo-700);
+    --bs-link-color-rgb: 67, 56, 202;
+    --bs-link-hover-color: var(--ae-indigo-900);
+    --bs-link-hover-color-rgb: 49, 46, 129;
+
+    --bs-border-radius: var(--ae-radius-md);
+    --bs-border-radius-sm: var(--ae-radius-sm);
+    --bs-border-radius-lg: var(--ae-radius-lg);
+    --bs-border-radius-pill: var(--ae-radius-pill);
+    --bs-box-shadow-sm: var(--ae-shadow-sm);
+    --bs-box-shadow: var(--ae-shadow-md);
+    --bs-box-shadow-lg: var(--ae-shadow-lg);
+    --bs-focus-ring-color: var(--ae-focus-ring);
+}
+
+/* ---------- Dark theme ---------- */
+[data-bs-theme="dark"] {
+    color-scheme: dark;
+    --ae-surface-app: var(--ae-gray-950);
+    --ae-surface-card: var(--ae-gray-900);
+    --ae-surface-sidebar: var(--ae-gray-900);
+    --ae-surface-hover: var(--ae-gray-800);
+    --ae-nav-active-bg: rgba(99, 102, 241, 0.22);
+    --ae-nav-active-color: var(--ae-indigo-200);
+    --ae-focus-ring: rgba(165, 180, 252, 0.55);
+
+    --bs-body-bg: var(--ae-gray-900);
+    --bs-body-bg-rgb: 15, 23, 42;
+    --bs-body-color: var(--ae-gray-200);
+    --bs-body-color-rgb: 226, 232, 240;
+    --bs-emphasis-color: var(--ae-gray-0);
+    --bs-secondary-color: var(--ae-gray-400);           /* 6.9:1 on gray-900 */
+    --bs-secondary-bg: var(--ae-gray-800);
+    --bs-tertiary-color: var(--ae-gray-400);
+    --bs-tertiary-bg: #131c31;
+    --bs-border-color: var(--ae-gray-700);
+    --bs-border-color-translucent: rgba(226, 232, 240, 0.14);
+    --bs-heading-color: var(--ae-gray-50);
+
+    /* Fills keep the light-theme hues (white text stays >= 4.5:1); text uses the *-text-emphasis tints. */
+    --bs-primary: var(--ae-indigo-600);
+    --bs-primary-rgb: 79, 70, 229;
+    --bs-primary-text-emphasis: var(--ae-indigo-300);
+    --bs-primary-bg-subtle: rgba(79, 70, 229, 0.18);
+    --bs-primary-border-subtle: var(--ae-indigo-800);
+    --bs-secondary: var(--ae-gray-600);
+    --bs-secondary-rgb: 71, 85, 105;
+    --bs-success: var(--ae-success);
+    --bs-success-rgb: 21, 128, 61;
+    --bs-success-text-emphasis: #86efac;
+    --bs-success-bg-subtle: rgba(21, 128, 61, 0.22);
+    --bs-success-border-subtle: #166534;
+    --bs-warning: var(--ae-warning);
+    --bs-warning-rgb: 245, 158, 11;
+    --bs-warning-text-emphasis: #fcd34d;
+    --bs-warning-bg-subtle: rgba(245, 158, 11, 0.16);
+    --bs-warning-border-subtle: #92400e;
+    --bs-danger: var(--ae-danger);
+    --bs-danger-rgb: 185, 28, 28;
+    --bs-danger-text-emphasis: #fca5a5;
+    --bs-danger-bg-subtle: rgba(185, 28, 28, 0.22);
+    --bs-danger-border-subtle: #991b1b;
+    --bs-info: var(--ae-info);
+    --bs-info-rgb: 3, 105, 161;
+    --bs-info-text-emphasis: #7dd3fc;
+    --bs-info-bg-subtle: rgba(3, 105, 161, 0.22);
+    --bs-info-border-subtle: #075985;
+    --bs-secondary-text-emphasis: var(--ae-gray-300);
+    --bs-secondary-bg-subtle: var(--ae-gray-800);
+    --bs-secondary-border-subtle: var(--ae-gray-700);
+
+    --bs-link-color: var(--ae-indigo-300);
+    --bs-link-color-rgb: 165, 180, 252;
+    --bs-link-hover-color: var(--ae-indigo-200);
+    --bs-link-hover-color-rgb: 199, 210, 254;
+}

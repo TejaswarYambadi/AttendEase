@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header, empty_state %}
+{% from 'components/table.html' import data_table %}
+{% from 'components/pagination.html' import pager %}
+{% from 'components/modal.html' import confirm_modal %}
+
+{% block title %}Users{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('admin.dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Users</li>
+    </ol>
+</nav>
+
+{% call page_header('Users', icon='person-gear') %}
+    <a href="{{ url_for('admin.user_new') }}" class="btn btn-primary">
+        <i class="bi bi-person-plus me-1" aria-hidden="true"></i> New user
+    </a>
+{% endcall %}
+
+<form method="GET" action="{{ url_for('admin.users') }}" class="row g-2 mb-3" role="search" aria-label="Filter users">
+    <div class="col-md-5">
+        <label for="q" class="visually-hidden">Search users</label>
+        <input type="search" class="form-control" id="q" name="q" value="{{ q }}" maxlength="120"
+               placeholder="Search username, name or email">
+    </div>
+    <div class="col-md-3">
+        <label for="role" class="visually-hidden">Role</label>
+        <select class="form-select" id="role" name="role">
+            <option value="">All roles</option>
+            {% for r in roles %}
+            <option value="{{ r }}" {% if r == role %}selected{% endif %}>{{ r|capitalize }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label for="status" class="visually-hidden">Status</label>
+        <select class="form-select" id="status" name="status">
+            <option value="">Any status</option>
+            {% for s in statuses %}
+            <option value="{{ s }}" {% if s == status %}selected{% endif %}>{{ s|capitalize }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2 d-grid">
+        <button type="submit" class="btn btn-secondary"><i class="bi bi-search me-1" aria-hidden="true"></i> Filter</button>
+    </div>
+</form>
+
+<div class="card">
+    <div class="card-body p-0">
+        {% if users %}
+        {% call data_table('Users' ~ (', matching "' ~ q ~ '"' if q else '') ~ ', page ' ~ pagination.page ~ ' of ' ~ pagination.pages) %}
+            <thead>
+                <tr>
+                    <th scope="col">Username</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for u in users %}
+                <tr>
+                    <th scope="row" class="fw-normal">{{ u.username }}{% if u.id == current_user.id %} <span class="badge text-bg-info">you</span>{% endif %}{% if u.full_name %}<small class="d-block text-muted">{{ u.full_name }}</small>{% endif %}</th>
+                    <td>{{ u.email }}</td>
+                    <td>{{ u.role|capitalize }}</td>
+                    <td>
+                        {% if u.is_active %}
+                        <span class="badge text-bg-success"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>Active</span>
+                        {% else %}
+                        <span class="badge text-bg-secondary"><i class="bi bi-dash-circle me-1" aria-hidden="true"></i>Inactive</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <div class="d-inline-flex gap-1" role="group" aria-label="Actions for {{ u.username }}">
+                            <a href="{{ url_for('admin.user_edit', user_id=u.id) }}" class="btn btn-sm btn-outline-secondary" aria-label="Edit {{ u.username }}">
+                                <i class="bi bi-pencil-square" aria-hidden="true"></i> Edit
+                            </a>
+                            {% if u.id != current_user.id %}
+                                {% if u.is_active %}
+                                <button type="button" class="btn btn-sm btn-outline-danger" aria-label="Deactivate {{ u.username }}"
+                                        data-bs-toggle="modal" data-bs-target="#deactivateUserModal"
+                                        data-confirm-action="{{ url_for('admin.user_toggle_active', user_id=u.id) }}"
+                                        data-confirm-name="{{ u.username }}">
+                                    <i class="bi bi-person-slash" aria-hidden="true"></i> Deactivate
+                                </button>
+                                {% else %}
+                                <form method="POST" action="{{ url_for('admin.user_toggle_active', user_id=u.id) }}" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-success" aria-label="Activate {{ u.username }}" data-loading>
+                                        <i class="bi bi-person-check" aria-hidden="true"></i> Activate
+                                    </button>
+                                </form>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        {% endcall %}
+        {% elif pagination.page > 1 %}
+            {{ empty_state('search', 'No users on this page', 'This page is past the end of the list.', compact=True) }}
+        {% else %}
+            {{ empty_state('search', 'No users match these filters', action={'href': url_for('admin.users'), 'label': 'Clear filters', 'icon': 'x-lg'}, compact=True) }}
+        {% endif %}
+    </div>
+    {% if pagination.pages > 1 or pagination.page > 1 %}
+    <div class="card-footer">
+        {{ pager(pagination, 'admin.users', 'Users pages', args={'q': q, 'role': role, 'status': status}, noun='users') }}
+    </div>
+    {% endif %}
+</div>
+
+{% call confirm_modal('deactivateUserModal', 'Deactivate user', 'Deactivate', icon='person-slash') %}
+    <p class="mb-0">Deactivate <strong data-confirm-slot></strong>? They will be signed out and won't be able to log in. You can turn the account back on later.</p>
+{% endcall %}
+{% endblock %}

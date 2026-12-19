@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header %}
+{% from 'components/forms.html' import form_field %}
+{% from 'components/modal.html' import confirm_modal %}
+
+{% block title %}{% if user %}Edit user{% else %}New user{% endif %}{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('admin.dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('admin.users') }}">Users</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{% if user %}Edit user{% else %}New user{% endif %}</li>
+    </ol>
+</nav>
+
+{% if user %}
+<header class="page-header">
+    <div>
+        <h1><i class="bi bi-person-lines-fill me-2" aria-hidden="true"></i>Edit user</h1>
+        <p class="page-subtitle">
+            {{ user.username }} &middot;
+            {% if user.is_active %}<span class="badge text-bg-success"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>Active</span>{% else %}<span class="badge text-bg-secondary"><i class="bi bi-dash-circle me-1" aria-hidden="true"></i>Inactive</span>{% endif %}
+        </p>
+    </div>
+</header>
+{% else %}
+{{ page_header('New user', icon='person-plus') }}
+{% endif %}
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <section class="card" aria-labelledby="account-heading">
+            <div class="card-header">
+                <h2 class="h5 mb-0" id="account-heading"><i class="bi bi-person-vcard me-2" aria-hidden="true"></i>Account</h2>
+            </div>
+            <form method="POST" action="{{ url_for('admin.user_edit', user_id=user.id) if user else url_for('admin.user_new') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="card-body">
+                    {{ form_field('username', 'Username', value=form.username, required=True, maxlength=64) }}
+                    {{ form_field('full_name', 'Full name', value=form.full_name, optional_hint=True, maxlength=100, autocomplete='off',
+                                  help='Shown on class lists and reports instead of the username.') }}
+                    {{ form_field('email', 'Email', type='email', value=form.email, required=True, maxlength=120) }}
+                    <div class="mb-3">
+                        <label for="role" class="form-label">Role</label>
+                        <select class="form-select" id="role" name="role" required>
+                            {% for r in roles %}
+                            <option value="{{ r }}" {% if r == form.role %}selected{% endif %}>{{ r|capitalize }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    {% if not user %}
+                    {{ form_field('password', 'Password', type='password', required=True, minlength=10, autocomplete='new-password',
+                                  help='At least 10 characters, with letters and numbers.') }}
+                    {{ form_field('confirm_password', 'Confirm password', type='password', required=True, minlength=10, autocomplete='new-password') }}
+                    {% endif %}
+                </div>
+                <div class="card-footer d-flex justify-content-end gap-2">
+                    <a href="{{ url_for('admin.users') }}" class="btn btn-secondary">Cancel</a>
+                    <button type="submit" class="btn btn-primary" data-loading>{% if user %}Save changes{% else %}Create user{% endif %}</button>
+                </div>
+            </form>
+        </section>
+    </div>
+
+    {% if user %}
+    <div class="col-lg-5">
+        <section class="card mb-4" aria-labelledby="reset-heading">
+            <div class="card-header">
+                <h2 class="h5 mb-0" id="reset-heading"><i class="bi bi-key me-2" aria-hidden="true"></i>Reset password</h2>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small">Resetting the password signs this user out on every device.</p>
+                <form method="POST" action="{{ url_for('admin.user_reset_password', user_id=user.id) }}" class="mb-3">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="mode" value="generate">
+                    <button type="submit" class="btn btn-outline-warning w-100" data-loading>
+                        <i class="bi bi-shuffle me-1" aria-hidden="true"></i> Make a temporary password
+                    </button>
+                </form>
+                <form method="POST" action="{{ url_for('admin.user_reset_password', user_id=user.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="mode" value="set">
+                    {{ form_field('password', 'New password', type='password', id='new_password', required=True, minlength=10,
+                                  autocomplete='new-password', wrapper_class='mb-2') }}
+                    {{ form_field('confirm_password', 'Confirm new password', type='password', id='new_confirm_password', required=True,
+                                  minlength=10, autocomplete='new-password', wrapper_class='mb-2') }}
+                    <button type="submit" class="btn btn-outline-primary w-100" data-loading>Set password</button>
+                </form>
+            </div>
+        </section>
+
+        {% if user.id != current_user.id %}
+        <section class="card" aria-labelledby="status-heading">
+            <div class="card-header">
+                <h2 class="h5 mb-0" id="status-heading"><i class="bi bi-power me-2" aria-hidden="true"></i>Account status</h2>
+            </div>
+            <div class="card-body">
+                {% if user.is_active %}
+                <button type="button" class="btn btn-outline-danger w-100" data-bs-toggle="modal" data-bs-target="#deactivateUserModal">
+                    <i class="bi bi-person-slash me-1" aria-hidden="true"></i> Deactivate account
+                </button>
+                {% else %}
+                <form method="POST" action="{{ url_for('admin.user_toggle_active', user_id=user.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-outline-success w-100" data-loading>
+                        <i class="bi bi-person-check me-1" aria-hidden="true"></i> Activate account
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </section>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+{% if user and user.id != current_user.id and user.is_active %}
+{% call confirm_modal('deactivateUserModal', 'Deactivate user', 'Deactivate', icon='person-slash',
+                      action=url_for('admin.user_toggle_active', user_id=user.id)) %}
+    <p class="mb-0">Deactivate <strong>{{ user.username }}</strong>? They will be signed out and won't be able to log in. You can turn the account back on later.</p>
+{% endcall %}
+{% endif %}
+{% endblock %}

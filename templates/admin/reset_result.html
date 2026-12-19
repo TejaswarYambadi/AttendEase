@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header %}
+
+{% block title %}Password reset{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('admin.dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('admin.users') }}">Users</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Password reset</li>
+    </ol>
+</nav>
+
+{{ page_header('Password reset for ' ~ user.username, icon='key') }}
+
+<div class="card" style="max-width: 720px;">
+    <div class="card-body">
+        {% if temp_password %}
+        <p>Give this temporary password to the user. <strong>It is shown only once</strong> and we don't keep a readable copy, so copy it now.</p>
+        <div class="input-group mb-3">
+            <input type="text" class="form-control font-monospace" id="temp-password" value="{{ temp_password }}"
+                   readonly autocomplete="off" aria-label="Temporary password">
+            <button class="btn btn-outline-secondary" type="button" id="copy-temp-password">
+                <i class="bi bi-copy" aria-hidden="true"></i> <span>Copy</span>
+            </button>
+        </div>
+        <p class="visually-hidden" role="status" aria-live="polite" id="copy-status"></p>
+        {% else %}
+        <p>The new password has been set.</p>
+        {% endif %}
+        <p class="text-muted small mb-0">
+            {{ user.username }} has been signed out on every device and must log in with the new password.
+            {% if user.must_change_password %}They will be asked to pick their own new password when they log in.{% endif %}
+        </p>
+    </div>
+    <div class="card-footer d-flex justify-content-end">
+        <a href="{{ url_for('admin.users') }}" class="btn btn-primary">Back to users</a>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if temp_password %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const btn = document.getElementById('copy-temp-password');
+        const status = document.getElementById('copy-status');
+        btn.addEventListener('click', function() {
+            if (!navigator.clipboard) {
+                status.textContent = 'Copy doesn''t work here. Select the password and copy it yourself.';
+                return;
+            }
+            navigator.clipboard.writeText(document.getElementById('temp-password').value)
+                .then(function() { status.textContent = 'Password copied.'; btn.querySelector('span').textContent = 'Copied'; })
+                .catch(function() { status.textContent = 'Couldn''t copy. Select the password and copy it yourself.'; });
+        });
+    });
+</script>
+{% endif %}
+{% endblock %}

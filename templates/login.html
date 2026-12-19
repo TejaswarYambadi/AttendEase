@@ -1,44 +1,32 @@
-{% extends "layout.html" %}
+{% extends "auth_base.html" %}
+{% from 'components/forms.html' import form_field %}
 
 {% block title %}Login{% endblock %}
 
 {% block content %}
-<div class="container py-4">
-    <div class="row justify-content-center">
-        <div class="col-md-6">
-            <div class="card border-0 shadow-sm">
-                <div class="card-header bg-primary text-white">
-                    <h4 class="mb-0"><i class="fas fa-sign-in-alt me-2"></i>Login</h4>
-                </div>
-                <div class="card-body p-4">
-                    <form method="POST" action="{{ url_for('login') }}">
-                        <div class="mb-3">
-                            <label for="username" class="form-label">Username</label>
-                            <div class="input-group">
-                                <span class="input-group-text"><i class="fas fa-user"></i></span>
-                                <input type="text" class="form-control" id="username" name="username" required placeholder="Enter your username">
-                            </div>
-                        </div>
-                        <div class="mb-4">
-                            <label for="password" class="form-label">Password</label>
-                            <div class="input-group">
-                                <span class="input-group-text"><i class="fas fa-lock"></i></span>
-                                <input type="password" class="form-control" id="password" name="password" required placeholder="Enter your password">
-                            </div>
-                        </div>
-                        <div class="d-grid gap-2">
-                            <button type="submit" class="btn btn-primary">
-                                <i class="fas fa-sign-in-alt me-2"></i>Login
-                            </button>
-                            <p class="text-center mt-3 mb-0">
-                                Don't have an account? 
-                                <a href="{{ url_for('register') }}" class="text-decoration-none">Register</a>
-                            </p>
-                        </div>
-                    </form>
-                </div>
+<div class="card auth-card">
+    <div class="card-body">
+        <h1 class="h3 mb-1">Sign in</h1>
+        <p class="text-muted mb-4">Use the username and password from your school.</p>
+        <form method="POST" action="{{ url_for('auth.login', next=request.args.get('next')) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {{ form_field('username', 'Username', icon='person', required=True, placeholder='Enter your username',
+                          autocomplete='username') }}
+            {{ form_field('password', 'Password', type='password', icon='lock', required=True,
+                          placeholder='Enter your password', autocomplete='current-password', wrapper_class='mb-4') }}
+            <div class="d-grid gap-2">
+                <button type="submit" class="btn btn-primary" data-loading data-loading-text="Signing in">
+                    <i class="bi bi-box-arrow-in-right me-2" aria-hidden="true"></i>Sign in
+                </button>
             </div>
-        </div>
+        </form>
+        <p class="text-center text-muted small mt-4 mb-0">
+            Forgot your password? Ask your school admin to reset it.
+        </p>
+        <p class="text-center mt-2 mb-0">
+            New student?
+            <a href="{{ url_for('auth.register') }}">Create an account</a>
+        </p>
     </div>
 </div>
 {% endblock %}

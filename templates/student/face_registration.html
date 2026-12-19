@@ -1,293 +1,296 @@
-{% extends "layout.html" %}
+{% extends "base.html" %}
+{% from 'components/page.html' import page_header %}
 
-{% block title %}Face Registration{% endblock %}
+{% block title %}Face attendance{% endblock %}
 
 {% block content %}
-<div class="container py-4">
-    <nav aria-label="breadcrumb">
-        <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="{{ url_for('student_dashboard') }}">Dashboard</a></li>
-            <li class="breadcrumb-item active" aria-current="page">Face Registration</li>
+{#- Face enrollment v2 (M3-S2) as a stepper (M4-S3):
+    consent -> position -> capture x{{ samples_required }} -> review -> save.
+    Pictures are sent to the server one at a time, checked and turned into encrypted
+    templates there; nothing is stored in the browser. -#}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('student.student_dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Face attendance</li>
+    </ol>
+</nav>
+
+{% call page_header('Face attendance', icon='camera') %}
+    <a href="{{ url_for('student.student_dashboard') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1" aria-hidden="true"></i> Back to dashboard
+    </a>
+{% endcall %}
+
+{% set can_withdraw = status.samples > 0 or status.has_consent or status.draft_samples > 0 %}
+
+<!-- Status -->
+<section class="card mb-4" aria-labelledby="enroll-status-heading">
+    <div class="card-body d-flex flex-wrap align-items-center gap-3">
+        <div>
+            <h2 class="h6 text-muted mb-1" id="enroll-status-heading">Your face attendance</h2>
+            {% if status.state == 'enrolled' and not status.has_consent %}
+                {#- Notice changed since they agreed: data kept but not used until they agree again. -#}
+                <span class="badge text-bg-warning fs-6" id="enroll-state">
+                    <i class="bi bi-pause-circle me-1" aria-hidden="true"></i>Paused
+                </span>
+                <span class="ms-2">We updated how we explain the use of your face. Please read it and agree again below to keep using face attendance.</span>
+            {% elif status.state == 'enrolled' %}
+                <span class="badge text-bg-success fs-6" id="enroll-state">
+                    <i class="bi bi-check-lg me-1" aria-hidden="true"></i>Set up
+                </span>
+                <span class="ms-2">
+                    {{ status.samples }} picture{{ '' if status.samples == 1 else 's' }}{% if status.enrolled_at %},
+                    {{ status.enrolled_at|local_time('date') }}{% endif %}
+                </span>
+            {% elif status.state == 'withdrawn' %}
+                <span class="badge text-bg-secondary fs-6" id="enroll-state"><i class="bi bi-dash-circle me-1" aria-hidden="true"></i>Turned off</span>
+                <span class="ms-2">You turned off face attendance. No face data is stored for you.</span>
+            {% else %}
+                <span class="badge text-bg-warning fs-6" id="enroll-state"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Not set up</span>
+            {% endif %}
+        </div>
+        <div class="ms-md-auto d-flex flex-column align-items-md-end gap-2">
+            <span class="small text-muted">Your teacher can always mark you by hand, whether or not you use this.</span>
+            {% if can_withdraw %}
+                <!-- Clear entry point to withdraw consent / delete face data (M4-S3) -->
+                <a href="#withdraw-card" class="btn btn-sm btn-outline-danger" id="withdraw-link">
+                    <i class="bi bi-trash me-1" aria-hidden="true"></i> Turn off and delete my face data
+                </a>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+{% if not available %}
+    <!-- Unavailable: no capture UI at all -->
+    <div class="alert alert-warning" role="alert" id="face-unavailable">
+        <i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>{{ unavailable_message }}
+    </div>
+{% else %}
+    {#- Steps: the server knows consent; the page script moves through the rest. -#}
+    {% set steps = [('consent', 'Agree'), ('position', 'Get ready'), ('capture', 'Take pictures'), ('review', 'Check'), ('save', 'Save')] %}
+    <nav aria-label="Setup steps" class="mb-4">
+        <ol class="enroll-stepper" id="enroll-stepper">
+            {% for key, label in steps %}
+                {% set is_current = (key == 'consent' and not status.has_consent) or (key == 'position' and status.has_consent) %}
+                {% set is_done = key == 'consent' and status.has_consent %}
+                <li class="enroll-step{% if is_done %} done{% endif %}" data-step="{{ key }}"{% if is_current %} aria-current="step"{% endif %}>
+                    <span class="enroll-step-num" aria-hidden="true">{{ loop.index }}</span>
+                    <span class="enroll-step-label">{{ label }}<span class="visually-hidden enroll-step-state">{% if is_done %} (done){% elif is_current %} (current){% endif %}</span></span>
+                </li>
+            {% endfor %}
         </ol>
     </nav>
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2 class="mb-0"><i class="fas fa-camera me-2"></i>Face Registration</h2>
-        <a href="{{ url_for('student_dashboard') }}" class="btn btn-outline-secondary">
-            <i class="fas fa-arrow-left me-1"></i> Back to Dashboard
-        </a>
-    </div>
-    
-    <div class="row">
-        <div class="col-md-6">
-            <div class="card border-0 shadow-sm mb-4">
-                <div class="card-header bg-dark">
-                    <h5 class="mb-0"><i class="fas fa-camera me-2"></i>Webcam Capture</h5>
+    {% if not status.has_consent %}
+    <!-- Step 1: informed consent -->
+    <section class="card mb-4" id="consent-step" aria-labelledby="consent-heading">
+        <div class="card-header">
+            <h2 class="h5 mb-0" id="consent-heading"><span class="badge text-bg-primary me-2">Step 1 of 5</span>Read and agree</h2>
+        </div>
+        <div class="card-body">
+            {% include 'student/face_notice.html' %}
+            <hr>
+            <form method="POST" action="{{ url_for('student.face_consent') }}" id="consent-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" name="agree" value="yes" id="agree" required>
+                    <label class="form-check-label" for="agree">
+                        I have read this and I agree to use my face for attendance.
+                    </label>
                 </div>
-                <div class="card-body">
-                    <div class="text-center mb-3">
-                        <div id="camera-container" class="position-relative mx-auto mb-3" style="max-width: 400px;">
-                            <video id="webcam" class="img-fluid rounded" autoplay playsinline></video>
-                            <canvas id="canvas" class="d-none position-absolute top-0 start-0"></canvas>
-                            <div id="loading-indicator" class="position-absolute top-50 start-50 translate-middle d-none">
-                                <div class="spinner-border text-primary" role="status">
-                                    <span class="visually-hidden">Loading...</span>
-                                </div>
-                            </div>
-                            <div id="face-overlay" class="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center">
-                                <svg width="250" height="250" viewBox="0 0 250 250" class="face-guide">
-                                    <circle cx="125" cy="125" r="100" fill="none" stroke="#0d6efd" stroke-width="2" stroke-dasharray="10,5" />
-                                    <path d="M90,110 Q125,150 160,110" fill="none" stroke="#0d6efd" stroke-width="2" stroke-dasharray="5,5" />
-                                    <circle cx="90" cy="90" r="10" fill="none" stroke="#0d6efd" stroke-width="2" />
-                                    <circle cx="160" cy="90" r="10" fill="none" stroke="#0d6efd" stroke-width="2" />
-                                </svg>
-                            </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="submit" class="btn btn-primary" data-loading>
+                        <i class="bi bi-check-lg me-1" aria-hidden="true"></i> I agree, continue
+                    </button>
+                    <a href="{{ url_for('student.student_dashboard') }}" class="btn btn-outline-secondary">Not now</a>
+                </div>
+            </form>
+        </div>
+    </section>
+    {% endif %}
+{% endif %}
+
+{% if show_capture %}
+    <!-- Steps 2-5: position, capture, review, save (driven by static/js/face-enroll.js) -->
+    <noscript>
+        <div class="alert alert-info">This needs a camera and JavaScript turned on in your browser. Your teacher can always mark you by hand.</div>
+    </noscript>
+    <div class="row g-4 mb-4" id="capture-step"
+         data-required="{{ samples_required|int }}"
+         data-samples="{{ status.draft_samples|int }}"
+         data-capture-url="{{ url_for('student.face_capture') }}"
+         data-complete-url="{{ url_for('student.face_complete') }}"
+         data-reset-url="{{ url_for('student.face_reset') }}">
+        <div class="col-lg-7">
+            <section class="card h-100" aria-labelledby="capture-heading">
+                <div class="card-header">
+                    <h2 class="h5 mb-0" id="capture-heading">
+                        <span class="badge text-bg-primary me-2" id="step-badge">Step 2 of 5</span>
+                        <span id="step-title">{% if status.state == 'enrolled' %}Set up again (replaces your current face data){% else %}Get ready{% endif %}</span>
+                    </h2>
+                </div>
+                <div class="card-body text-center">
+                    <!-- Camera errors: specific guidance -->
+                    <div id="camera-error" class="alert alert-danger text-start d-none" role="alert">
+                        <h3 class="h6 mb-1" id="camera-error-title">Camera not working</h3>
+                        <p class="mb-0" id="camera-error-message"></p>
+                    </div>
+
+                    <div id="camera-container" class="position-relative mx-auto mb-3" style="max-width: 480px;">
+                        <video id="webcam" class="img-fluid rounded" autoplay playsinline muted aria-label="Camera preview"></video>
+                        <canvas id="canvas" class="d-none"></canvas>
+                        <canvas id="quality-canvas" class="d-none" width="80" height="60"></canvas>
+                        <div class="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center">
+                            <svg width="220" height="260" viewBox="0 0 220 260" class="face-guide" aria-hidden="true" focusable="false">
+                                <ellipse cx="110" cy="130" rx="90" ry="120" fill="none" stroke-width="3" stroke-dasharray="10,5" />
+                            </svg>
                         </div>
-                        <div class="d-flex justify-content-center">
-                            <button id="start-btn" class="btn btn-primary me-2">
-                                <i class="fas fa-play me-1"></i> Start Camera
+                    </div>
+
+                    <!-- Per-frame indicator: a rough brightness/sharpness check in the browser; the server checks each sample. -->
+                    <div class="d-flex justify-content-center flex-wrap gap-2 mb-3" id="frame-quality" aria-live="polite">
+                        <span class="badge text-bg-secondary" id="quality-light"><i class="bi bi-brightness-high me-1" aria-hidden="true"></i>Lighting: waiting for camera</span>
+                        <span class="badge text-bg-secondary" id="quality-sharp"><i class="bi bi-eye me-1" aria-hidden="true"></i>Sharpness: waiting for camera</span>
+                    </div>
+
+                    <!-- Step 2: position -->
+                    <div id="pane-position" class="step-pane">
+                        <p class="mb-3">Put your face inside the oval and look at the camera. Wait until both checks above say "Good".</p>
+                        <button type="button" id="position-ready" class="btn btn-primary" disabled>
+                            <i class="bi bi-arrow-right me-1" aria-hidden="true"></i> I'm ready, continue
+                        </button>
+                    </div>
+
+                    <!-- Step 3: capture -->
+                    <div id="pane-capture" class="step-pane d-none">
+                        <div class="mb-3" aria-live="polite">
+                            <div class="d-flex justify-content-center gap-2 mb-2" id="sample-dots" aria-hidden="true">
+                                {% for i in range(samples_required) %}
+                                    <span class="sample-dot" data-index="{{ i }}"></span>
+                                {% endfor %}
+                            </div>
+                            <div id="sample-count" class="fw-semibold"></div>
+                        </div>
+                        <div class="d-flex justify-content-center flex-wrap gap-2">
+                            <button type="button" id="capture-btn" class="btn btn-success" disabled>
+                                <i class="bi bi-camera me-1" aria-hidden="true"></i> Take picture
                             </button>
-                            <button id="capture-btn" class="btn btn-success me-2" disabled>
-                                <i class="fas fa-camera me-1"></i> Capture
-                            </button>
-                            <button id="retake-btn" class="btn btn-warning me-2 d-none">
-                                <i class="fas fa-redo me-1"></i> Retake
-                            </button>
-                            <button id="stop-btn" class="btn btn-secondary" disabled>
-                                <i class="fas fa-stop me-1"></i> Stop
+                            <button id="reset-btn" class="btn btn-outline-secondary" type="button">
+                                <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i> Start again
                             </button>
                         </div>
                     </div>
+
+                    <!-- Step 4: review -->
+                    <div id="pane-review" class="step-pane d-none text-start">
+                        <p class="mb-2">All {{ samples_required }} pictures look good:</p>
+                        <ul class="list-unstyled mb-3" id="review-list">
+                            {% for i in range(samples_required) %}
+                                <li><i class="bi bi-check-circle-fill text-success me-2" aria-hidden="true"></i>Picture {{ i + 1 }}: OK</li>
+                            {% endfor %}
+                        </ul>
+                        <p class="small text-muted">When you save, we check the pictures match and keep only your face data.
+                            The pictures themselves are not kept.</p>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" id="submit-btn" class="btn btn-primary">
+                                <i class="bi bi-cloud-check me-1" aria-hidden="true"></i> Save
+                            </button>
+                            <button type="button" id="review-reset-btn" class="btn btn-outline-secondary">
+                                <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i> Take them again
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Step 5: save -->
+                    <div id="pane-save" class="step-pane d-none">
+                        <div class="spinner-border text-primary mb-2" role="status" id="save-spinner">
+                            <span class="visually-hidden">Saving...</span>
+                        </div>
+                        <p class="mb-0">Checking your pictures and saving...</p>
+                    </div>
+
+                    <div id="feedback" class="small mt-3" role="status"></div>
                 </div>
-            </div>
+            </section>
         </div>
-        
-        <div class="col-md-6">
-            <div class="card border-0 shadow-sm mb-4">
-                <div class="card-header bg-dark">
-                    <h5 class="mb-0"><i class="fas fa-info-circle me-2"></i>Face Registration Status</h5>
+        <div class="col-lg-5">
+            <section class="card h-100" aria-labelledby="tips-heading">
+                <div class="card-header">
+                    <h2 class="h5 mb-0" id="tips-heading"><i class="bi bi-info-circle me-2" aria-hidden="true"></i>Tips</h2>
                 </div>
                 <div class="card-body">
-                    {% if face_registered %}
-                        <div class="alert alert-success" role="alert">
-                            <h5 class="alert-heading"><i class="fas fa-check-circle me-2"></i>Face Already Registered</h5>
-                            <p>Your face is already registered in the system and can be used for automated attendance marking.</p>
-                            <hr>
-                            <div class="d-flex">
-                                <p class="mb-0">If you need to update your face registration, you can remove the current one and register again.</p>
-                                <form method="POST" action="{{ url_for('update_face') }}" class="ms-auto">
-                                    <button type="submit" class="btn btn-sm btn-warning">
-                                        <i class="fas fa-sync me-1"></i> Update Face
-                                    </button>
-                                </form>
-                            </div>
-                        </div>
-                    {% else %}
-                        <div id="capture-result" class="d-none">
-                            <div class="text-center mb-3">
-                                <canvas id="result-canvas" class="img-fluid rounded border"></canvas>
-                            </div>
-                            <form id="registration-form" method="POST" action="{{ url_for('face_registration') }}">
-                                <input type="hidden" id="image_data" name="image_data">
-                                <div class="d-grid">
-                                    <button type="submit" class="btn btn-primary">
-                                        <i class="fas fa-save me-1"></i> Register Face
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                        
-                        <div id="instructions" class="mb-0">
-                            <h5 class="mb-3">Instructions for Face Registration</h5>
-                            <ol class="mb-4">
-                                <li>Ensure you are in a well-lit area</li>
-                                <li>Position your face within the circle guide</li>
-                                <li>Remove glasses, masks, or anything covering your face</li>
-                                <li>Keep a neutral expression (slight smile is okay)</li>
-                                <li>Look directly at the camera</li>
-                                <li>Click the "Capture" button when ready</li>
-                            </ol>
-                            
-                            <div class="alert alert-info">
-                                <i class="fas fa-info-circle me-2"></i>
-                                Your face encoding will be used for attendance. Make sure your face is clearly visible during registration.
-                            </div>
-                        </div>
-                    {% endif %}
-                </div>
-            </div>
-            
-            <div class="card border-0 shadow-sm">
-                <div class="card-header bg-dark">
-                    <h5 class="mb-0"><i class="fas fa-shield-alt me-2"></i>Privacy Information</h5>
-                </div>
-                <div class="card-body">
-                    <p class="mb-0">
-                        <i class="fas fa-lock me-2 text-success"></i>
-                        Your face data is securely encoded and stored in our database. It is only used for attendance verification and will never be shared with third parties.
+                    <ol class="mb-3">
+                        <li>Face a light. Don't sit with a bright window behind you.</li>
+                        <li>Keep your face inside the oval, fairly close.</li>
+                        <li>Only you should be in view.</li>
+                        <li>Take off sunglasses or anything covering your face.</li>
+                        <li>Turn your head a tiny bit between pictures.</li>
+                    </ol>
+                    <p class="small text-muted mb-0">
+                        We keep only your face data, not the pictures. Nothing is saved in your browser.
+                        After {{ samples_required }} good pictures, you check them and save.
                     </p>
                 </div>
-            </div>
+            </section>
         </div>
     </div>
-</div>
+{% endif %}
+
+{% if can_withdraw %}
+    <!-- Withdraw: always offered when there is something to delete, even if face features are unavailable -->
+    <section class="card border-danger-subtle mb-4" id="withdraw-card" aria-labelledby="withdraw-heading" tabindex="-1">
+        <div class="card-header">
+            <h2 class="h5 mb-0" id="withdraw-heading"><i class="bi bi-shield-lock me-2" aria-hidden="true"></i>Turn off face attendance and delete my face data</h2>
+        </div>
+        <div class="card-body">
+            <p>
+                This deletes your face data right away, and notes that you said no.
+                Your teacher will mark you by hand as usual.
+            </p>
+            <form method="POST" action="{{ url_for('student.face_withdraw') }}" id="withdraw-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" name="confirm" value="yes" id="confirm-withdraw" required>
+                    <label class="form-check-label" for="confirm-withdraw">
+                        Yes, turn off face attendance and delete my face data.
+                    </label>
+                </div>
+                <button type="submit" class="btn btn-outline-danger" data-loading>
+                    <i class="bi bi-trash me-1" aria-hidden="true"></i> Turn off face attendance and delete my face data
+                </button>
+            </form>
+        </div>
+    </section>
+{% endif %}
+
+{% if (status.has_consent or status.state == 'enrolled') and not (available and not status.has_consent) %}
+    <details class="mb-4">
+        <summary>Read how we use your face data again (version {{ notice_version }})</summary>
+        <div class="card card-body mt-2">
+            {% include 'student/face_notice.html' %}
+        </div>
+    </details>
+{% endif %}
 {% endblock %}
 
 {% block head %}
 <style>
-.face-guide {
-    opacity: 0.7;
-    pointer-events: none;
-}
+#feedback.text-danger, #feedback.text-success { font-weight: 500; }
+/* Enrollment stepper (M4-S3): number + text label; state is never shown by colour alone. */
+.enroll-stepper { display: flex; flex-wrap: wrap; gap: .5rem 1rem; list-style: none; padding: 0; margin: 0; }
+.enroll-step { display: flex; align-items: center; gap: .5rem; color: var(--bs-secondary-color); }
+.enroll-step-num { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem;
+    border-radius: 50%; border: 2px solid var(--bs-border-color); font-weight: 600; font-size: .875rem; }
+.enroll-step[aria-current="step"] { color: var(--bs-body-color); font-weight: 600; }
+.enroll-step[aria-current="step"] .enroll-step-num { border-color: var(--bs-primary); background: var(--bs-primary); color: #fff; }
+.enroll-step.done .enroll-step-num { border-color: var(--bs-success); color: var(--bs-success-text-emphasis); }
+#withdraw-card:target, #withdraw-card:focus { outline: 3px solid var(--bs-danger); outline-offset: 2px; }
 </style>
 {% endblock %}
 
 {% block scripts %}
-<script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const video = document.getElementById('webcam');
-        const canvas = document.getElementById('canvas');
-        const resultCanvas = document.getElementById('result-canvas');
-        const startBtn = document.getElementById('start-btn');
-        const captureBtn = document.getElementById('capture-btn');
-        const retakeBtn = document.getElementById('retake-btn');
-        const stopBtn = document.getElementById('stop-btn');
-        const loadingIndicator = document.getElementById('loading-indicator');
-        const captureResult = document.getElementById('capture-result');
-        const instructions = document.getElementById('instructions');
-        const imageDataInput = document.getElementById('image_data');
-        const faceOverlay = document.getElementById('face-overlay');
-        let streaming = false;
-        
-        // Hide start button, we'll start automatically
-        startBtn.style.display = 'none';
-        
-        // Function to start webcam
-        async function startWebcam() {
-            try {
-                const constraints = {
-                    video: {
-                        width: { ideal: 640 },
-                        height: { ideal: 480 },
-                        facingMode: 'user'
-                    }
-                };
-                
-                const stream = await navigator.mediaDevices.getUserMedia(constraints);
-                video.srcObject = stream;
-                streaming = true;
-                
-                // Enable capture button, disable start button
-                captureBtn.disabled = false;
-                stopBtn.disabled = false;
-                startBtn.disabled = true;
-                
-                // Set canvas size to match video
-                video.addEventListener('loadedmetadata', function() {
-                    canvas.width = video.videoWidth;
-                    canvas.height = video.videoHeight;
-                    resultCanvas.width = video.videoWidth;
-                    resultCanvas.height = video.videoHeight;
-                });
-                
-                return true;
-            } catch (err) {
-                console.error('Error accessing webcam:', err);
-                alert('Could not access webcam. Please ensure you have webcam permissions enabled.');
-                return false;
-            }
-        }
-        
-        // Start camera automatically when page loads
-        setTimeout(() => {
-            startWebcam();
-        }, 500);
-        
-        // Keep the click event for the button as a fallback
-        startBtn.addEventListener('click', async function() {
-            await startWebcam();
-        });
-        
-        // Capture image
-        captureBtn.addEventListener('click', function() {
-            if (!streaming) return;
-            
-            const context = canvas.getContext('2d');
-            
-            // Draw video frame to canvas
-            context.drawImage(video, 0, 0, canvas.width, canvas.height);
-            
-            // Get base64 image data
-            const imageData = canvas.toDataURL('image/jpeg');
-            
-            // Copy to result canvas
-            const resultContext = resultCanvas.getContext('2d');
-            resultContext.drawImage(video, 0, 0, resultCanvas.width, resultCanvas.height);
-            
-            // Set form data
-            imageDataInput.value = imageData;
-            
-            // Show result, hide instructions
-            captureResult.classList.remove('d-none');
-            instructions.classList.add('d-none');
-            
-            // Show retake button, hide capture button
-            captureBtn.classList.add('d-none');
-            retakeBtn.classList.remove('d-none');
-            
-            // Hide face overlay
-            faceOverlay.classList.add('d-none');
-        });
-        
-        // Retake photo
-        retakeBtn.addEventListener('click', function() {
-            // Hide result, show instructions
-            captureResult.classList.add('d-none');
-            instructions.classList.remove('d-none');
-            
-            // Show capture button, hide retake button
-            captureBtn.classList.remove('d-none');
-            retakeBtn.classList.add('d-none');
-            
-            // Show face overlay
-            faceOverlay.classList.remove('d-none');
-            
-            // Clear form data
-            imageDataInput.value = '';
-        });
-        
-        // Stop webcam
-        stopBtn.addEventListener('click', function() {
-            if (streaming) {
-                const stream = video.srcObject;
-                const tracks = stream.getTracks();
-                
-                tracks.forEach(function(track) {
-                    track.stop();
-                });
-                
-                video.srcObject = null;
-                streaming = false;
-                
-                // Reset buttons
-                startBtn.disabled = false;
-                captureBtn.disabled = true;
-                stopBtn.disabled = true;
-                
-                // Hide retake button if visible
-                if (!retakeBtn.classList.contains('d-none')) {
-                    retakeBtn.classList.add('d-none');
-                    captureBtn.classList.remove('d-none');
-                }
-                
-                // Show instructions
-                captureResult.classList.add('d-none');
-                instructions.classList.remove('d-none');
-                
-                // Show face overlay
-                faceOverlay.classList.remove('d-none');
-            }
-        });
-    });
-</script>
+{% if show_capture %}
+<script src="{{ url_for('static', filename='js/face-enroll.js') }}"></script>
+{% endif %}
 {% endblock %}

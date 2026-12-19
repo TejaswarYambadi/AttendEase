@@ -1,0 +1,16 @@
+{#- Responsive table wrapper with a sticky header and a screen-reader caption (M4-S1).
+    Usage:
+      {% from 'components/table.html' import data_table %}
+      {% call data_table('Enrolled students', id='studentsTable') %}
+        <thead>...</thead><tbody>...</tbody>
+      {% endcall %}
+    caption_visible=True shows the caption above the table instead of hiding it visually.
+-#}
+{% macro data_table(caption, id=None, classes='', sticky=True, caption_visible=False) -%}
+<div class="table-responsive{% if sticky %} table-sticky{% endif %}">
+    <table class="table table-hover align-middle mb-0 {{ classes }}"{% if id %} id="{{ id }}"{% endif %}>
+        <caption class="{{ 'caption-top px-3' if caption_visible else 'visually-hidden' }}">{{ caption }}</caption>
+        {{ caller() }}
+    </table>
+</div>
+{%- endmacro %}
